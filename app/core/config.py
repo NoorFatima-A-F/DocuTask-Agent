@@ -175,8 +175,11 @@ class Settings(BaseSettings):
 
 
 #: USD per 1M tokens, keyed by model ID. Each entry is a list of (effective_from, input, output),
-#: newest last. Source: https://aistudio.google.com/docs/pricing (paid tier, text), checked 2026-11-08.
+#: newest last. Source: https://aistudio.google.com/docs/pricing (paid tier, Standard, text),
+#: checked 2026-12-02. The 2027-01-01 steps are published there for 3.8 Flash and 3.6 Flash:
+#: input "$0.75 through December 31, 2026. $1.50 starting January 1, 2027", output $3.75 -> $7.50.
 #: Models not listed here get ``estimated_cost = None``; never guess a price.
+#: Re-check with ``python tooling/check_gemini_model.py`` (see docs/deployment.md).
 GEMINI_PRICING_USD_PER_1M: dict[str, list[tuple[date, float, float]]] = {
     "gemini-3.8-flash": [(date(2026, 1, 1), 0.75, 3.75), (date(2027, 1, 1), 1.50, 7.50)],
     "gemini-3.6-flash": [(date(2026, 1, 1), 0.75, 3.75), (date(2027, 1, 1), 1.50, 7.50)],

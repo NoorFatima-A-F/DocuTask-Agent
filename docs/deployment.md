@@ -88,3 +88,34 @@ The role is set through `ROLE` rather than `dockerCommand`. Render documents `do
 (`https://render.com/schema/render.yaml.json`, draft 2020-12) with 0 errors. As a check that the
 schema is strict, copies with `runtime: dockre` or an unknown service type each produced 2 errors.
 The Render CLI (`render blueprints validate render.yaml`) was not installed, so it was not run.
+
+## Gemini model and pricing check
+
+`GEMINI_MODEL` defaults to `gemini-3.8-flash`, and cost estimates come from the dated table
+`GEMINI_PRICING_USD_PER_1M` in `app/core/config.py`. Before deploying with a new key, or when
+Google changes models, run:
+
+```bash
+GEMINI_API_KEY=... python tooling/check_gemini_model.py
+```
+
+It lists the models available to the key (`GET /v1beta/models`; no generation request, so no
+quota used and no cost). It reports whether the configured model supports `generateContent` and
+which models in the pricing table are not available to the key. Exit status: 0 = OK,
+1 = configured model missing, 2 = no key or request failed. It is not run in CI.
+
+Checked on 2026-12-02 against Google's published pages:
+
+- [Models](https://aistudio.google.com/docs/models): `gemini-3.8-flash` is listed as Stable.
+- [Pricing](https://aistudio.google.com/docs/pricing), paid tier, Standard, per 1M tokens:
+
+  | Model | Input | Output |
+  |---|---|---|
+  | `gemini-3.8-flash` | $0.75 until 2026-12-31, then $1.50 | $3.75, then $7.50 |
+  | `gemini-3.6-flash` | $0.75 until 2026-12-31, then $1.50 | $3.75, then $7.50 |
+  | `gemini-3.5-flash-lite` | $0.30 | $2.50 |
+  | `gemini-3.1-flash-lite` ([model page](https://aistudio.google.com/docs/models/gemini-3.1-flash-lite)) | $0.25 | $1.50 |
+
+  The free tier is listed for all four. Google publishes the 2027-01-01 step for the 3.8 and 3.6
+  Flash models ("$0.75 through December 31, 2026. $1.50 starting January 1, 2027"), so it stays
+  in the table. No future change is announced for the two Flash-Lite models.
