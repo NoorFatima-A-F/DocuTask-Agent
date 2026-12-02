@@ -34,7 +34,7 @@ async def read_capped(file: UploadFile, max_bytes: int) -> bytes:
     while chunk := await file.read(CHUNK_BYTES):
         total += len(chunk)
         if total > max_bytes:
-            raise HTTPException(status_code=413, detail=f"File exceeds {settings.MAX_UPLOAD_SIZE_MB} MB")
+            raise HTTPException(status_code=413, detail=f"File exceeds {settings.max_upload_mb} MB")
         chunks.append(chunk)
     return b"".join(chunks)
 
@@ -52,7 +52,7 @@ async def upload_document(
     doc_service: DocumentService = Depends(get_document_service),
 ) -> APIResponse[UploadResponse]:
     """Handles document upload request."""
-    content = await read_capped(file, settings.MAX_UPLOAD_SIZE_MB * 1024 * 1024)
+    content = await read_capped(file, settings.max_upload_mb * 1024 * 1024)
     original_filename = file.filename or "file.bin"
     content_type = file.content_type or "application/octet-stream"
 

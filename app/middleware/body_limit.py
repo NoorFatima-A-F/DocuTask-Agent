@@ -22,7 +22,7 @@ UPLOAD_PATH = f"{settings.API_V1_STR}/documents/upload"
 
 def limit_for(path: str) -> int:
     if path.rstrip("/") == UPLOAD_PATH:
-        return settings.MAX_UPLOAD_SIZE_MB * 1024 * 1024 + MULTIPART_OVERHEAD_BYTES
+        return settings.max_upload_mb * 1024 * 1024 + MULTIPART_OVERHEAD_BYTES
     return DEFAULT_LIMIT_BYTES
 
 

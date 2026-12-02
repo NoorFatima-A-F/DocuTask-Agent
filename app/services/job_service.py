@@ -20,6 +20,7 @@ from app.models.user import User
 from app.repositories.document_repository import DocumentRepository
 from app.repositories.processing_job_repository import ProcessingJobRepository
 from app.schemas.job import JobListResponse, JobResponse
+from app.services.demo_limits import charge_demo_extraction
 
 #: Publishes a job id to the queue. Raises if the broker is unreachable.
 Enqueuer = Callable[[uuid.UUID], None]
@@ -66,6 +67,7 @@ class JobService:
         if existing is None:
             from app.jobs.tasks import MAX_RETRIES
 
+            await charge_demo_extraction(owner.id)  # only new jobs; resubmissions are free
             job = ProcessingJob(
                 document_id=document_id,
                 document_type=document_type,
@@ -106,6 +108,7 @@ class JobService:
         job = await self._owned(owner, job_id)
         if job.status != JobStatus.FAILED.value:
             raise JobConflictException(f"Only FAILED jobs can be retried (job is {job.status})")
+        await charge_demo_extraction(owner.id)
         job.status = JobStatus.QUEUED.value
         job.attempts = 0
         job.error_code = None

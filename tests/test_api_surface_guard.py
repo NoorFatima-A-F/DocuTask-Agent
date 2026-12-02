@@ -26,6 +26,7 @@ PUBLIC = {
     ("POST", f"{settings.API_V1_STR}/auth/login"),
     ("POST", f"{settings.API_V1_STR}/auth/register"),
     ("POST", f"{settings.API_V1_STR}/auth/refresh"),
+    ("GET", f"{settings.API_V1_STR}/config"),  # demo limits for the UI; no secrets
 }
 DUMMY = "00000000-0000-0000-0000-000000000001"
 APP_DIR = Path(__file__).resolve().parent.parent / "app"

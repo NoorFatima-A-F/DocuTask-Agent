@@ -36,6 +36,13 @@ celery_app.conf.update(
     timezone="UTC",
 )
 
+#: Public demo: delete old uploads hourly. Beat runs inside the worker (``--beat``, see entrypoint.sh).
+RETENTION_INTERVAL_SECONDS = 60 * 60
+if settings.DEMO_MODE:
+    celery_app.conf.beat_schedule = {
+        "purge-demo-data": {"task": "docutask.purge_demo_data", "schedule": RETENTION_INTERVAL_SECONDS},
+    }
+
 
 @after_setup_logger.connect
 @after_setup_task_logger.connect

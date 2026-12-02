@@ -134,3 +134,12 @@ export const DOCUMENT_TYPES = [
   'research_paper',
   'generic',
 ] as const;
+
+/** Public settings from GET /api/v1/config (no envelope). */
+export interface ClientConfig {
+  demo_mode: boolean;
+  max_upload_mb: number;
+  demo_daily_extractions_per_user: number | null;
+  demo_daily_extractions_total: number | null;
+  demo_retention_hours: number | null;
+}

@@ -64,13 +64,13 @@ class DocumentService:
             raise ValidationAppException("Uploaded file cannot be empty")
 
         # 2. File size limit check
-        max_bytes = settings.MAX_UPLOAD_SIZE_MB * 1024 * 1024
+        max_bytes = settings.max_upload_mb * 1024 * 1024
         if len(content) > max_bytes:
             logger.warning(
                 f"Upload validation failure: File '{original_filename}' size ({len(content)} bytes) "
-                f"exceeds limit ({settings.MAX_UPLOAD_SIZE_MB}MB)"
+                f"exceeds limit ({settings.max_upload_mb}MB)"
             )
-            raise ValidationAppException(f"File size exceeds maximum allowed limit of {settings.MAX_UPLOAD_SIZE_MB} MB")
+            raise ValidationAppException(f"File size exceeds maximum allowed limit of {settings.max_upload_mb} MB")
 
         # 3. Filename sanitization & length check
         if not original_filename or len(original_filename) > settings.MAX_FILENAME_LENGTH:

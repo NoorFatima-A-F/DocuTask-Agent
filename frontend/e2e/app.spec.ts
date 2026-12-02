@@ -27,6 +27,9 @@ async function stubApi(page: Page, jobStatuses: string[]) {
     const path = new URL(req.url()).pathname.replace('/api/v1', '');
     const isJson = (req.headers()['content-type'] ?? '').includes('application/json');
     calls.push({ method: req.method(), path, body: isJson ? req.postDataJSON() : null });
+    if (path === '/config')
+      return route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ demo_mode: false, max_upload_mb: 50,
+        demo_daily_extractions_per_user: null, demo_daily_extractions_total: null, demo_retention_hours: null }) });
     if (path === '/auth/login') return route.fulfill(ok({ access_token: 'a', refresh_token: 'r', token_type: 'bearer' }));
     if (path === '/auth/me') return route.fulfill(ok(USER));
     if (path === '/documents/upload')

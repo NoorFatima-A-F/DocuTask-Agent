@@ -1,6 +1,7 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { useState } from 'react';
 import { AuthProvider, isReviewer, useAuth } from './auth';
+import { DemoBanner } from './components/DemoBanner';
 import { Link } from './components/ui';
 import { HomePage } from './pages/HomePage';
 import { JobPage } from './pages/JobPage';
@@ -60,6 +61,7 @@ export default function App() {
   );
   return (
     <QueryClientProvider client={queryClient}>
+      <DemoBanner />
       <AuthProvider>
         <Shell />
       </AuthProvider>

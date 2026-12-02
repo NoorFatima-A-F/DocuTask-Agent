@@ -106,7 +106,7 @@ async def execute_job(
                 raise LookupError(f"document {job.document_id} or its owner no longer exists")
             await ocr.extract_text_for_document(job.document_id, owner)
             result = await ai.extract_structured_data(
-                job.document_id, owner, ExtractionRequest(document_type=job.document_type)
+                job.document_id, owner, ExtractionRequest(document_type=job.document_type), charge_demo_quota=False
             )
         except ExtractionError as exc:
             await db.rollback()

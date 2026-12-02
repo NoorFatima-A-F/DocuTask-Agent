@@ -36,6 +36,7 @@ from app.models.document import Document
 from app.models.user import User
 from app.repositories.ai_extraction_repository import AIExtractionRepository
 from app.repositories.document_repository import DocumentRepository
+from app.services.demo_limits import charge_demo_extraction
 from app.services.ocr_service import OCRService
 
 PROMPT_VERSION = "v1.0"
@@ -149,9 +150,12 @@ class AIExtractionService:
                 attempt += 1
 
     async def extract_structured_data(
-        self, document_id: UUID, owner: User, request: ExtractionRequest
+        self, document_id: UUID, owner: User, request: ExtractionRequest, *, charge_demo_quota: bool = True
     ) -> ExtractionResponse:
-        """Run OCR (if needed), call the LLM, validate, and persist the extraction."""
+        """Run OCR (if needed), call the LLM, validate, and persist the extraction.
+
+        ``charge_demo_quota=False`` is for the job runner: a job is charged when it is submitted.
+        """
         doc = await self._get_owned_document(document_id, owner)
         doc_type = request.document_type.lower().strip()
 
@@ -168,6 +172,8 @@ class AIExtractionService:
                 )
                 return self._to_response_schema(cached)
 
+        if charge_demo_quota:
+            await charge_demo_extraction(owner.id)
         target_model = request.model or self.llm.default_model
         await self.doc_repo.update_status(doc, "EXTRACTION_RUNNING")
 

@@ -173,6 +173,18 @@ class Settings(BaseSettings):
     )
     CONFIDENCE_THRESHOLD_HITL: float = 0.85
 
+    # Public demo guardrails (off by default; turn on for a public deployment with your own key).
+    DEMO_MODE: bool = Field(default=False, description="Enable daily extraction caps, small uploads and retention")
+    DEMO_DAILY_EXTRACTIONS_PER_USER: int = Field(default=10, ge=1)
+    DEMO_DAILY_EXTRACTIONS_TOTAL: int = Field(default=200, ge=1)
+    DEMO_MAX_UPLOAD_MB: int = Field(default=5, ge=1)
+    DEMO_RETENTION_HOURS: int = Field(default=24, ge=1)
+
+    @property
+    def max_upload_mb(self) -> int:
+        """Effective upload cap: MAX_UPLOAD_SIZE_MB, lowered to DEMO_MAX_UPLOAD_MB in demo mode."""
+        return min(self.MAX_UPLOAD_SIZE_MB, self.DEMO_MAX_UPLOAD_MB) if self.DEMO_MODE else self.MAX_UPLOAD_SIZE_MB
+
 
 #: USD per 1M tokens, keyed by model ID. Each entry is a list of (effective_from, input, output),
 #: newest last. Source: https://aistudio.google.com/docs/pricing (paid tier, Standard, text),

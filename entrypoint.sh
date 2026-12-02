@@ -37,6 +37,12 @@ migrate() {
   alembic upgrade head
 }
 
+# DEMO_MODE: run Celery beat inside the (single) worker so old demo uploads are purged hourly.
+beat_args=""
+case "$(printf '%s' "${DEMO_MODE:-false}" | tr '[:upper:]' '[:lower:]')" in
+  true | 1 | yes | on) beat_args="--beat --schedule /tmp/celerybeat-schedule" ;;
+esac
+
 case "$role" in
   web)
     migrate
@@ -44,13 +50,15 @@ case "$role" in
     ;;
   worker)
     ensure_sqlite_dir
-    exec celery -A app.jobs.celery_app worker --loglevel=info --concurrency="${WORKER_CONCURRENCY:-2}"
+    # shellcheck disable=SC2086  # beat_args is intentionally word-split
+    exec celery -A app.jobs.celery_app worker --loglevel=info --concurrency="${WORKER_CONCURRENCY:-2}" $beat_args
     ;;
   all-in-one)
     redis-server --daemonize yes --dir /tmp --save "" --appendonly no
     export REDIS_URL="${REDIS_URL:-redis://127.0.0.1:6379/0}"
     migrate
-    celery -A app.jobs.celery_app worker --loglevel=info --concurrency="${WORKER_CONCURRENCY:-1}" &
+    # shellcheck disable=SC2086
+    celery -A app.jobs.celery_app worker --loglevel=info --concurrency="${WORKER_CONCURRENCY:-1}" $beat_args &
     exec uvicorn app.main:app --host 0.0.0.0 --port "$PORT" --proxy-headers --forwarded-allow-ips "${FORWARDED_ALLOW_IPS:-127.0.0.1}"
     ;;
   *)

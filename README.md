@@ -114,7 +114,7 @@ All settings are environment variables; `.env.example` documents each one. The i
 
 ## API in brief
 
-All routes except `/healthz`, `/readyz` and `auth/login|register|refresh` require a bearer token.
+All routes except `/healthz`, `/readyz`, `GET /api/v1/config` (public UI settings, no secrets) and `auth/login|register|refresh` require a bearer token.
 
 | | |
 |---|---|

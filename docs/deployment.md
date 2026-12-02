@@ -119,3 +119,20 @@ Checked on 2026-12-02 against Google's published pages:
   The free tier is listed for all four. Google publishes the 2027-01-01 step for the 3.8 and 3.6
   Flash models ("$0.75 through December 31, 2026. $1.50 starting January 1, 2027"), so it stays
   in the table. No future change is announced for the two Flash-Lite models.
+
+## Public demo guardrails (`DEMO_MODE=true`)
+
+Turn this on for any public deployment that runs on your own Gemini key.
+
+| Guardrail | Setting (default) | Behaviour |
+|---|---|---|
+| Per-user cap | `DEMO_DAILY_EXTRACTIONS_PER_USER` (10) | 429 `DEMO_LIMIT_REACHED` with `Retry-After` until midnight UTC |
+| Global cap | `DEMO_DAILY_EXTRACTIONS_TOTAL` (200) | same; checked first, so a refused user keeps their own allowance |
+| Upload size | `DEMO_MAX_UPLOAD_MB` (5) | lowers `MAX_UPLOAD_SIZE_MB`; never raises it |
+| Retention | `DEMO_RETENTION_HOURS` (24) | hourly Celery beat task (inside the worker) deletes files, OCR text, extractions, jobs and review events; accounts are kept |
+| UI notice | — | banner with the limits, retention, and "do not upload personal or sensitive documents" |
+
+An extraction is charged when a job is created or retried, or when the synchronous extract endpoint
+calls the model. Resubmitting an existing job and cached results are free. Counters live in
+Redis, or in process memory if Redis is unreachable. With `DEMO_MODE=false` (the default) none of
+this applies.

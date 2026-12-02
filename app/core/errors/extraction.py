@@ -50,6 +50,8 @@ class ErrorCode(StrEnum):
     # Background jobs
     QUEUE_UNAVAILABLE = "QUEUE_UNAVAILABLE"
     JOB_INTERNAL_ERROR = "JOB_INTERNAL_ERROR"
+    # Public demo (DEMO_MODE)
+    DEMO_LIMIT_REACHED = "DEMO_LIMIT_REACHED"
 
 
 HTTP_STATUS_BY_CODE: dict[ErrorCode, int] = {
@@ -68,6 +70,7 @@ HTTP_STATUS_BY_CODE: dict[ErrorCode, int] = {
     ErrorCode.REJECTED_BY_REVIEWER: 422,
     ErrorCode.QUEUE_UNAVAILABLE: 503,
     ErrorCode.JOB_INTERNAL_ERROR: 500,
+    ErrorCode.DEMO_LIMIT_REACHED: 429,
 }
 
 DEFAULT_MESSAGES: dict[ErrorCode, str] = {
@@ -86,6 +89,7 @@ DEFAULT_MESSAGES: dict[ErrorCode, str] = {
     ErrorCode.REJECTED_BY_REVIEWER: "The extraction was rejected by a reviewer.",
     ErrorCode.QUEUE_UNAVAILABLE: "The job queue (Redis) is not configured or not reachable.",
     ErrorCode.JOB_INTERNAL_ERROR: "The background job failed with an unexpected error.",
+    ErrorCode.DEMO_LIMIT_REACHED: "The demo's daily extraction limit has been reached; it resets at midnight UTC.",
 }
 
 #: Codes worth retrying automatically (with backoff).

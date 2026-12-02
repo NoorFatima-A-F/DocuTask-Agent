@@ -57,3 +57,23 @@ def run_extraction(self, job_id: str) -> str | None:  # type: ignore[no-untyped-
         return asyncio.run(_run(uuid.UUID(job_id), final_attempt))
     except RetryJob as exc:
         raise self.retry(exc=exc, countdown=retry_delay(self.request.retries, exc.retry_after)) from exc
+
+
+async def _purge() -> int:
+    from app.services.retention import purge_expired_documents
+
+    engine = create_async_engine(settings.DATABASE_URL)
+    try:
+        factory = async_sessionmaker(bind=engine, class_=AsyncSession, expire_on_commit=False, autoflush=False)
+        async with factory() as db:
+            return await purge_expired_documents(db, build_storage_provider(), settings.DEMO_RETENTION_HOURS)
+    finally:
+        await engine.dispose()
+
+
+@celery_app.task(name="docutask.purge_demo_data")  # type: ignore[untyped-decorator]
+def purge_demo_data() -> int:
+    """Delete demo uploads older than DEMO_RETENTION_HOURS (scheduled by beat in DEMO_MODE)."""
+    if not settings.DEMO_MODE:
+        return 0
+    return asyncio.run(_purge())

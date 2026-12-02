@@ -1,5 +1,6 @@
 import { ACCESS_TOKEN_KEY, REFRESH_TOKEN_KEY, apiClient, clearTokens } from './client';
 import type {
+  ClientConfig,
   DocumentRecord,
   Envelope,
   Extraction,
@@ -15,6 +16,7 @@ import type {
 const data = <T>(p: Promise<{ data: Envelope<T> }>): Promise<T> => p.then((r) => r.data.data);
 
 export const api = {
+  config: () => apiClient.get<ClientConfig>('/config').then((r) => r.data),
   async login(usernameOrEmail: string, password: string): Promise<void> {
     const tokens = await data<Tokens>(
       apiClient.post('/auth/login', { username_or_email: usernameOrEmail, password }),
