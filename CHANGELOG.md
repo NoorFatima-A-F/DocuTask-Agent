@@ -7,7 +7,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ---
 
-## [2.0.0] - Unreleased
+## [2.0.0] - 2026-12-02
 
 Remediation release: removes fabricated behaviour and simulated features, and makes every
 claim in the README measurable. Upgrade notes: run `alembic upgrade head` (migrations 007-009);
