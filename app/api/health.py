@@ -1,58 +1,76 @@
-"""
-app/api/health.py
-Kubernetes Liveness and Readiness Probes with Dynamic Policy Enforcement and Pydantic Contracts.
+"""Liveness and readiness probes.
+
+* ``/healthz`` (liveness) is always 200 while the process serves requests.
+* ``/readyz`` (readiness) is 503 with reasons when the extraction path cannot work:
+  the tesseract binary is missing, no LLM API key is configured outside
+  development/test, or the job queue (Redis) is unconfigured outside development/test
+  or configured but unreachable, or document storage (disk or S3 bucket) is unusable.
 """
 
 from __future__ import annotations
-from typing import Any, Dict
-from fastapi import APIRouter, Response, status
+
+from fastapi import APIRouter, Depends
+from fastapi.concurrency import run_in_threadpool
+from fastapi.responses import JSONResponse
 from pydantic import BaseModel
 
-from app.core.config import (
-    HEALTH_RULES_PATH,
-    LIVENESS_CONTRACT_PATH,
-    READINESS_POLICY_PATH,
-    load_yaml_config,
-    settings,
-)
+from app.ai.base import LLMProvider
+from app.core.config import settings
+from app.dependencies.llm import get_llm_provider
+from app.dependencies.ocr import get_ocr_provider
+from app.dependencies.storage import get_storage_provider
+from app.ocr.base import OCRProvider
+from app.storage.base import StorageProvider
 
 router = APIRouter(tags=["Health"])
+
+DEV_ENVIRONMENTS = {"development", "dev", "local", "test", "testing"}
 
 
 class HealthResponse(BaseModel):
     status: str
-    version: str = "1.0.0"
+    version: str = settings.APP_VERSION
 
 
-@router.get("/healthz", status_code=status.HTTP_200_OK, response_model=HealthResponse)
-@router.get("/health/live", status_code=status.HTTP_200_OK)
-@router.get("/health/healthz", status_code=status.HTTP_200_OK)
+class ReadinessResponse(HealthResponse):
+    reasons: list[str] = []
+
+
+@router.get("/healthz", response_model=HealthResponse)
 def liveness_probe() -> HealthResponse:
-    """Kubernetes liveness probe: indicates whether the container is running."""
-    return HealthResponse(status="alive", version="1.0.0")
+    """Liveness: the process is up."""
+    return HealthResponse(status="alive")
 
 
-@router.get("/readyz", status_code=status.HTTP_200_OK, response_model=HealthResponse)
-@router.get("/health/ready", status_code=status.HTTP_200_OK)
-@router.get("/health/readyz", status_code=status.HTTP_200_OK)
-def readiness_probe() -> HealthResponse:
-    """Kubernetes readiness probe: indicates whether dependencies are connected."""
-    return HealthResponse(status="ready", version="1.0.0")
+def redis_reachable(url: str) -> bool:
+    """PING the broker with a short timeout."""
+    import redis
 
-
-@router.get("/health/metrics", status_code=status.HTTP_200_OK)
-async def health_metrics() -> Dict[str, Any]:
-    """Exposes health metrics and rule status for telemetry scrapers."""
-    health_rules: Dict[str, Any] = {}
     try:
-        health_rules = load_yaml_config(HEALTH_RULES_PATH)
-    except Exception:
-        pass
+        return bool(redis.Redis.from_url(url, socket_connect_timeout=1, socket_timeout=1).ping())
+    except redis.RedisError:
+        return False
 
-    return {
-        "status": "HEALTHY",
-        "rules_version": str(health_rules.get("version", "1.0")),
-        "circuit_breaker": "CLOSED",
-        "hitl_queue_depth": 0,
-        "average_latency_ms": 42.0,
-    }
+
+@router.get("/readyz", response_model=ReadinessResponse, responses={503: {"model": ReadinessResponse}})
+async def readiness_probe(
+    ocr: OCRProvider = Depends(get_ocr_provider),
+    llm: LLMProvider = Depends(get_llm_provider),
+    storage: StorageProvider = Depends(get_storage_provider),
+) -> JSONResponse:
+    """Readiness: OCR engine present and (outside dev/test) an LLM key configured."""
+    reasons: list[str] = []
+    if not ocr.is_available():
+        reasons.append("OCR_ENGINE_UNAVAILABLE: tesseract binary not found")
+    if settings.ENVIRONMENT.lower() not in DEV_ENVIRONMENTS and not getattr(llm, "api_key", None):
+        reasons.append("LLM_NOT_CONFIGURED: no Gemini API key set")
+    if settings.REDIS_URL:
+        if not await run_in_threadpool(redis_reachable, settings.REDIS_URL):
+            reasons.append("QUEUE_UNAVAILABLE: Redis did not answer PING")
+    elif settings.ENVIRONMENT.lower() not in DEV_ENVIRONMENTS:
+        reasons.append("QUEUE_UNAVAILABLE: REDIS_URL is not set")
+    storage_problem = await storage.check()
+    if storage_problem:
+        reasons.append(f"STORAGE_UNAVAILABLE: {storage_problem}")
+    body = ReadinessResponse(status="not_ready" if reasons else "ready", reasons=reasons)
+    return JSONResponse(status_code=503 if reasons else 200, content=body.model_dump())

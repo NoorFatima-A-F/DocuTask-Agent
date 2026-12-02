@@ -4,8 +4,10 @@ Intercepts all exceptions and converts them into standard APIResponse JSON forma
 Ensures zero internal trace leaks to clients in production.
 """
 
+import math
+
 from fastapi import FastAPI, Request, status
-from fastapi.exceptions import RequestValidationError, HTTPException
+from fastapi.exceptions import HTTPException, RequestValidationError
 from fastapi.responses import JSONResponse
 
 from app.core.exceptions import BaseAppException
@@ -27,7 +29,9 @@ def register_exception_handlers(app: FastAPI) -> None:
             sanitize_log_input(exc.message),
         )
         response_body = APIResponse.error_response(message=exc.message, errors=exc.errors).model_dump()
-        return JSONResponse(status_code=exc.status_code, content=response_body)
+        retry_after = getattr(exc, "retry_after", None)
+        headers = {"Retry-After": str(max(1, math.ceil(retry_after)))} if retry_after else None
+        return JSONResponse(status_code=exc.status_code, content=response_body, headers=headers)
 
     @app.exception_handler(RequestValidationError)
     async def validation_exception_handler(request: Request, exc: RequestValidationError) -> JSONResponse:

@@ -6,25 +6,14 @@ Provides password hashing via bcrypt, JWT token generation/decoding, and token h
 import hashlib
 import os
 import re
-from pathlib import Path
 import uuid
-from datetime import datetime, timedelta, timezone
-from typing import Any, Dict, List, Optional, Set, Union
+from datetime import UTC, datetime, timedelta
+from pathlib import Path
+from typing import Any
 
-try:
-    from jose import JWTError, jwt
-except ImportError:
-    try:
-        import jwt
-
-        class JWTError(Exception):
-            pass
-    except ImportError:
-        jwt = None
-
-        class JWTError(Exception):
-            pass
-
+import bcrypt
+import jwt
+from jwt import PyJWTError as JWTError
 
 from app.core.config import settings
 from app.core.exceptions import TokenException
@@ -56,14 +45,14 @@ class UnsafeUrlError(ValueError):
     pass
 
 
-PathInput = Union[str, Path, os.PathLike]
+PathInput = str | Path | os.PathLike[str]
 
 
 def validate_safe_url(
     url: str,
-    allowed_domains: Optional[Union[List[str], Set[str]]] = None,
-    disallowed_domains: Optional[Union[List[str], Set[str]]] = None,
-    allowed_schemes: Optional[Set[str]] = None,
+    allowed_domains: list[str] | set[str] | None = None,
+    disallowed_domains: list[str] | set[str] | None = None,
+    allowed_schemes: set[str] | None = None,
 ) -> str:
     """
     Validates and parses a URL, enforcing allowed schemes (http, https) and strict
@@ -187,10 +176,10 @@ def resolve_safe_path(
 
     try:
         common = os.path.commonpath([base, target])
-    except ValueError:
+    except ValueError as exc:
         raise UnsafePathError(
             f"Security violation: Candidate path '{untrusted_path}' escapes trusted base directory '{base_dir}'"
-        )
+        ) from exc
 
     if common != base:
         raise UnsafePathError(
@@ -236,37 +225,20 @@ def sanitize_log_input(value: Any) -> str:
     return clean
 
 
-try:
-    import bcrypt
-
-    def hash_password(password: str) -> str:
-        """Hashes plain text password using bcrypt."""
-        pwd_bytes = password.encode("utf-8")[:72]
-        salt = bcrypt.gensalt()
-        return bcrypt.hashpw(pwd_bytes, salt).decode("utf-8")
-
-    def verify_password(plain_password: str, hashed_password: str) -> bool:
-        """Verifies plain text password against bcrypt hash."""
-        try:
-            pwd_bytes = plain_password.encode("utf-8")[:72]
-            return bcrypt.checkpw(pwd_bytes, hashed_password.encode("utf-8"))
-        except Exception:
-            return False
-except ImportError:
-    import hmac
-
-    def hash_password(password: str) -> str:
-        """Fallback PBKDF2 hashing when bcrypt is unavailable."""
-        salt = b"docutask_pwd_salt_pbkdf2_v1"
-        return hashlib.pbkdf2_hmac("sha256", password.encode("utf-8"), salt, 100000).hex()
-
-    def verify_password(plain_password: str, hashed_password: str) -> bool:
-        """Fallback PBKDF2 verification when bcrypt is unavailable."""
-        computed = hash_password(plain_password)
-        return hmac.compare_digest(computed, hashed_password)
+def hash_password(password: str) -> str:
+    """Hash a password with bcrypt (input truncated to bcrypt's 72-byte limit)."""
+    return bcrypt.hashpw(password.encode("utf-8")[:72], bcrypt.gensalt()).decode("utf-8")
 
 
-def create_access_token(subject: str, expires_delta: Optional[timedelta] = None) -> str:
+def verify_password(plain_password: str, hashed_password: str) -> bool:
+    """Verify a password against a bcrypt hash; malformed hashes never verify."""
+    try:
+        return bcrypt.checkpw(plain_password.encode("utf-8")[:72], hashed_password.encode("utf-8"))
+    except ValueError:
+        return False
+
+
+def create_access_token(subject: str, expires_delta: timedelta | None = None) -> str:
     """
     Creates JWT Access Token signed with application secret key.
     Includes unique JWT ID (jti) for collision-resistant token identification.
@@ -275,13 +247,10 @@ def create_access_token(subject: str, expires_delta: Optional[timedelta] = None)
     :param expires_delta: Optional custom duration override
     :return: Encoded JWT string
     """
-    now = datetime.now(timezone.utc)
-    if expires_delta:
-        expire = now + expires_delta
-    else:
-        expire = now + timedelta(minutes=settings.ACCESS_TOKEN_EXPIRE_MINUTES)
+    now = datetime.now(UTC)
+    expire = now + (expires_delta or timedelta(minutes=settings.ACCESS_TOKEN_EXPIRE_MINUTES))
 
-    to_encode: Dict[str, Any] = {
+    to_encode: dict[str, Any] = {
         "sub": str(subject),
         "jti": str(uuid.uuid4()),
         "exp": expire,
@@ -292,7 +261,7 @@ def create_access_token(subject: str, expires_delta: Optional[timedelta] = None)
     return encoded_jwt
 
 
-def create_refresh_token(subject: str, expires_delta: Optional[timedelta] = None) -> tuple[str, datetime]:
+def create_refresh_token(subject: str, expires_delta: timedelta | None = None) -> tuple[str, datetime]:
     """
     Creates JWT Refresh Token with unique JWT ID (jti).
 
@@ -300,13 +269,10 @@ def create_refresh_token(subject: str, expires_delta: Optional[timedelta] = None
     :param expires_delta: Optional custom duration override
     :return: Tuple of (raw_refresh_token, expiration_datetime)
     """
-    now = datetime.now(timezone.utc)
-    if expires_delta:
-        expire = now + expires_delta
-    else:
-        expire = now + timedelta(days=settings.REFRESH_TOKEN_EXPIRE_DAYS)
+    now = datetime.now(UTC)
+    expire = now + (expires_delta or timedelta(days=settings.REFRESH_TOKEN_EXPIRE_DAYS))
 
-    to_encode: Dict[str, Any] = {
+    to_encode: dict[str, Any] = {
         "sub": str(subject),
         "jti": str(uuid.uuid4()),
         "exp": expire,
@@ -325,7 +291,7 @@ def hash_token(raw_token: str) -> str:
     return hashlib.sha256(raw_token.encode("utf-8")).hexdigest()
 
 
-def decode_token(token: str, expected_type: str = "access") -> Dict[str, Any]:
+def decode_token(token: str, expected_type: str = "access") -> dict[str, Any]:
     """
     Decodes and validates a JWT token.
 
@@ -336,14 +302,16 @@ def decode_token(token: str, expected_type: str = "access") -> Dict[str, Any]:
     """
     try:
         payload = jwt.decode(token, settings.JWT_SECRET, algorithms=[settings.JWT_ALGORITHM])
+        if "exp" not in payload or "iat" not in payload:
+            raise TokenException("Token missing required exp/iat claims")
         token_type: str = payload.get("type", "")
         if token_type != expected_type:
             raise TokenException(f"Invalid token type. Expected {expected_type}, got {token_type}")
 
-        subject: Optional[str] = payload.get("sub")
+        subject: str | None = payload.get("sub")
         if not subject:
             raise TokenException("Token missing subject identifier")
 
         return payload
     except JWTError as e:
-        raise TokenException(f"Could not validate token: {str(e)}")
+        raise TokenException(f"Could not validate token: {e!s}") from e

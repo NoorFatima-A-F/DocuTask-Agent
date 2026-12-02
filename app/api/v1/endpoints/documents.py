@@ -1,12 +1,13 @@
 """
 Document Ingestion & Management API Endpoints Router.
-Receives file upload requests, validates headers/tokens, delegates to DocumentService, and returns APIResponse envelopes.
+Receives uploads, delegates to DocumentService and returns APIResponse envelopes.
 """
 
-from typing import Optional
 from uuid import UUID
-from fastapi import APIRouter, Depends, File, Query, UploadFile, status
 
+from fastapi import APIRouter, Depends, File, HTTPException, Query, UploadFile, status
+
+from app.core.config import settings
 from app.dependencies.auth import get_current_active_user
 from app.dependencies.db import get_document_service
 from app.models.user import User
@@ -19,7 +20,23 @@ from app.schemas.document import (
 from app.schemas.response import APIResponse
 from app.services.document_service import DocumentService
 
-router = APIRouter(prefix="/documents", tags=["Document Management"])
+# Every route requires an authenticated, active user (new endpoints are protected by default).
+router = APIRouter(prefix="/documents", tags=["Document Management"], dependencies=[Depends(get_current_active_user)])
+
+
+CHUNK_BYTES = 1024 * 1024
+
+
+async def read_capped(file: UploadFile, max_bytes: int) -> bytes:
+    """Read the upload in chunks, refusing (413) as soon as it passes ``max_bytes``."""
+    chunks: list[bytes] = []
+    total = 0
+    while chunk := await file.read(CHUNK_BYTES):
+        total += len(chunk)
+        if total > max_bytes:
+            raise HTTPException(status_code=413, detail=f"File exceeds {settings.max_upload_mb} MB")
+        chunks.append(chunk)
+    return b"".join(chunks)
 
 
 @router.post(
@@ -35,7 +52,7 @@ async def upload_document(
     doc_service: DocumentService = Depends(get_document_service),
 ) -> APIResponse[UploadResponse]:
     """Handles document upload request."""
-    content = await file.read()
+    content = await read_capped(file, settings.max_upload_mb * 1024 * 1024)
     original_filename = file.filename or "file.bin"
     content_type = file.content_type or "application/octet-stream"
 
@@ -56,7 +73,7 @@ async def upload_document(
 async def list_documents(
     page: int = Query(1, ge=1, description="Page index"),
     page_size: int = Query(20, ge=1, le=100, description="Items per page"),
-    q: Optional[str] = Query(None, description="Optional search query filter"),
+    q: str | None = Query(None, description="Optional search query filter"),
     current_user: User = Depends(get_current_active_user),
     doc_service: DocumentService = Depends(get_document_service),
 ) -> APIResponse[DocumentListResponse]:

@@ -3,8 +3,8 @@ OCR & Extraction Output Schemas.
 Defines standardized page-level and document-level extracted text data objects.
 """
 
-from typing import List
 from uuid import UUID
+
 from pydantic import BaseModel, ConfigDict, Field
 
 
@@ -15,8 +15,10 @@ class PageContent(BaseModel):
 
     page_number: int = Field(..., description="1-based page index")
     text: str = Field(..., description="Extracted plain text content")
-    confidence: float = Field(..., description="Extraction confidence score (0.0 to 1.0)")
-    processing_method: str = Field(..., description="'native_pdf' or 'ocr'")
+    confidence: float | None = Field(
+        ..., description="Mean OCR word confidence (0.0 to 1.0); null when the engine reported none"
+    )
+    processing_method: str = Field(..., description="'native_pdf', 'native_txt' or 'ocr'")
 
 
 class DocumentContent(BaseModel):
@@ -27,5 +29,7 @@ class DocumentContent(BaseModel):
     document_id: UUID = Field(..., description="ID of extracted document")
     page_count: int = Field(..., description="Total pages processed")
     text: str = Field(..., description="Aggregated full document text")
-    pages: List[PageContent] = Field(default_factory=list, description="Per-page extracted text breakdown")
-    average_confidence: float = Field(..., description="Average confidence score across all pages (0.0 to 1.0)")
+    pages: list[PageContent] = Field(default_factory=list, description="Per-page extracted text breakdown")
+    average_confidence: float | None = Field(
+        ..., description="Mean page confidence over pages that reported one; null if none did"
+    )

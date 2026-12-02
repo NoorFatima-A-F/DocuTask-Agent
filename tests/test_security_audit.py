@@ -7,8 +7,8 @@ import pytest
 from httpx import AsyncClient
 from pydantic import ValidationError
 
-from app.dependencies.auth import RoleChecker
 from app.core.exceptions import AccessDeniedException
+from app.dependencies.auth import RoleChecker
 from app.models.user import User
 from app.schemas.auth import RegisterRequest
 
@@ -48,7 +48,7 @@ def test_password_policy_strict_enforcement():
 @pytest.mark.asyncio
 async def test_security_headers_presence(client: AsyncClient):
     """Verifies OWASP security headers attached to every HTTP response."""
-    response = await client.get("/api/v1/health")
+    response = await client.get("/healthz")
     assert response.status_code == 200
 
     headers = response.headers

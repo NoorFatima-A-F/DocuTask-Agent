@@ -6,24 +6,23 @@ Provides cleanly scoped instances bound to the request database session.
 from fastapi import Depends
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.ai.base import LLMProvider
 from app.database.session import get_db
-from app.repositories.refresh_token_repository import RefreshTokenRepository
-from app.repositories.user_repository import UserRepository
+from app.dependencies.llm import get_llm_provider
+from app.dependencies.ocr import get_ocr_pipeline
+from app.dependencies.storage import get_storage_provider
+from app.ocr.pipeline import OCRPipeline
+from app.repositories.ai_extraction_repository import AIExtractionRepository
 from app.repositories.document_repository import DocumentRepository
 from app.repositories.extracted_text_repository import ExtractedTextRepository
-from app.repositories.ai_extraction_repository import AIExtractionRepository
 from app.repositories.processing_job_repository import ProcessingJobRepository
+from app.repositories.refresh_token_repository import RefreshTokenRepository
+from app.repositories.user_repository import UserRepository
+from app.services.ai_extraction_service import AIExtractionService
 from app.services.auth_service import AuthService
 from app.services.document_service import DocumentService
 from app.services.ocr_service import OCRService
-from app.services.ai_extraction_service import AIExtractionService
-from app.dependencies.storage import get_storage_provider
-from app.dependencies.ocr import get_ocr_pipeline
-from app.dependencies.workers import get_queue_provider
 from app.storage.base import StorageProvider
-from app.ocr.pipeline import OCRPipeline
-from app.workers.base import JobQueueProvider
-from app.workers.dispatcher import JobDispatcher
 
 
 def get_user_repository(db: AsyncSession = Depends(get_db)) -> UserRepository:
@@ -88,15 +87,9 @@ def get_ai_extraction_service(
     doc_repo: DocumentRepository = Depends(get_document_repository),
     ai_repo: AIExtractionRepository = Depends(get_ai_extraction_repository),
     ocr_service: OCRService = Depends(get_ocr_service),
+    llm_provider: LLMProvider = Depends(get_llm_provider),
 ) -> AIExtractionService:
-    """Provides AIExtractionService instance injected with repositories and OCR service."""
-    return AIExtractionService(document_repo=doc_repo, ai_extraction_repo=ai_repo, ocr_service=ocr_service)
-
-
-def get_job_dispatcher(
-    job_repo: ProcessingJobRepository = Depends(get_processing_job_repository),
-    doc_repo: DocumentRepository = Depends(get_document_repository),
-    queue: JobQueueProvider = Depends(get_queue_provider),
-) -> JobDispatcher:
-    """Provides JobDispatcher instance."""
-    return JobDispatcher(job_repo=job_repo, doc_repo=doc_repo, queue_provider=queue)
+    """Provides AIExtractionService instance injected with repositories, OCR service and LLM provider."""
+    return AIExtractionService(
+        document_repo=doc_repo, ai_extraction_repo=ai_repo, ocr_service=ocr_service, llm_provider=llm_provider
+    )
