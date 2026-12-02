@@ -72,6 +72,55 @@ Record what you observe in the table below.
 | Hugging Face Spaces | *not yet observed* | | |
 | Render | *not yet observed* | | |
 
+## Free public demo (single container)
+
+The demo runs the image with `ROLE=all-in-one`: Redis, one Celery worker and the web server in
+one container. It costs nothing:
+
+- **Where:** a Render free web service, defined in `render.free.yaml`. Create a Blueprint with
+  "Blueprint Path" = `render.free.yaml`. It sleeps after 15 minutes idle and has 512 MB RAM.
+- **Not Hugging Face:** a free HF Space is not possible. As of 2026-12-03, creating a Docker Space
+  on `cpu-basic` returns 402 with "hosting Gradio and Docker Spaces on free cpu-basic requires a
+  PRO subscription". This app needs Docker (tesseract, Redis). The same setup works on a PRO Space,
+  and `tooling/deploy_hf.sh` handles HF's binary-file rule.
+
+Free hosts wipe the disk on every restart (and HF additionally allows outbound traffic only on
+ports 80/443/8080, ruling out a free hosted Postgres). Persistence therefore goes over HTTPS to a
+free S3-compatible bucket (Backblaze B2: 10 GB free, keys can be scoped to one bucket):
+
+- **Uploads:** `STORAGE_BACKEND=s3`, under `documents/` in the bucket.
+- **Database:** SQLite, continuously replicated by [Litestream](https://litestream.io) to
+  `litestream/` in the same bucket (`LITESTREAM_REPLICA_URL`). On boot the entrypoint restores the
+  latest replica before migrating. Smoke test E checks the restore.
+
+**Settings** (`render.free.yaml` sets the fixed values; the rest are `sync: false` and entered in
+the Render dashboard; on HF they go under Settings → Variables and secrets):
+
+| Name | Kind | Value |
+|---|---|---|
+| `JWT_SECRET` | secret | fresh `openssl rand -hex 32` |
+| `GEMINI_API_KEY` | secret | AI Studio key (free tier) |
+| `AWS_ACCESS_KEY_ID`, `AWS_SECRET_ACCESS_KEY` | secret | B2 application key scoped to the bucket (keyID / applicationKey) |
+| `ROLE` | variable | `all-in-one` |
+| `ENVIRONMENT` | variable | `production` |
+| `DEMO_MODE` | variable | `true` |
+| `WORKER_CONCURRENCY` | variable | `1` |
+| `TRUSTED_PROXIES`, `FORWARDED_ALLOW_IPS` | variable | `10.0.0.0/8,172.16.0.0/12` (confirm with `LOG_CLIENT_ADDRESSES`, see above) |
+| `STORAGE_BACKEND` | variable | `s3` |
+| `S3_BUCKET` | variable | bucket name |
+| `S3_ENDPOINT_URL` | variable | `https://s3.<region>.backblazeb2.com` |
+| `S3_REGION` | variable | `<region>`, e.g. `us-west-004` |
+| `LITESTREAM_REPLICA_URL` | variable | `s3://<bucket>/litestream/docutask.db` |
+
+**Deploying to Render:** Render builds from `main` on every push (auto-deploy).
+
+**Deploying to an HF Space (PRO):** run `tooling/deploy_hf.sh [ref]` (default `main`). HF rejects binary files pushed
+without LFS/Xet, so the script exports the ref with `git archive`, drops `evals/dataset/` and
+`docs/assets/` (not used at runtime), refuses to continue if any other binary remains, and pushes
+the result as one commit on top of the Space's history. That push is a fast-forward, never a force
+push. `main` on GitHub stays plain git. It needs git credentials for huggingface.co
+(`hf auth login --add-to-git-credential`).
+
 ## Render (`render.yaml`)
 
 The Blueprint runs both services from the Docker image: `docutask-api` with `ROLE=web` and

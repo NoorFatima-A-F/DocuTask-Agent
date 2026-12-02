@@ -37,6 +37,41 @@ migrate() {
   alembic upgrade head
 }
 
+# Optional: replicate the SQLite database with Litestream (LITESTREAM_REPLICA_URL, e.g.
+# s3://bucket/litestream/docutask.db or file:///backup/docutask). Free persistence for hosts whose
+# disk is wiped on restart (e.g. HF Spaces without paid storage). Only for web / all-in-one, which
+# own the database file. The parent restores the latest replica, migrates, switches the file to WAL
+# (required by Litestream), then runs this script again as a child under `litestream replicate`.
+if [ -n "${LITESTREAM_REPLICA_URL:-}" ] && [ -z "${_DOCUTASK_UNDER_LITESTREAM:-}" ]; then
+  case "$role" in
+    web | all-in-one) ;;
+    *) echo "entrypoint: LITESTREAM_REPLICA_URL is only supported for ROLE=web or all-in-one" >&2; exit 1 ;;
+  esac
+  url="${DATABASE_URL:-}"
+  case "$url" in
+    sqlite*:///*) ;;
+    *) echo "entrypoint: LITESTREAM_REPLICA_URL needs a SQLite DATABASE_URL" >&2; exit 1 ;;
+  esac
+  ensure_sqlite_dir
+  db="${url#*:///}"
+  db="${db%%[?]*}"
+  config=/tmp/litestream.yml
+  {
+    echo "dbs:"
+    echo "  - path: $db"
+    echo "    replica:"
+    echo "      url: $LITESTREAM_REPLICA_URL"
+    # S3-compatible providers (B2, R2, MinIO): same endpoint/region settings as document storage.
+    if [ -n "${S3_ENDPOINT_URL:-}" ]; then echo "      endpoint: $S3_ENDPOINT_URL"; fi
+    if [ -n "${S3_REGION:-}" ]; then echo "      region: $S3_REGION"; fi
+  } >"$config"
+  litestream restore -config "$config" -if-db-not-exists -if-replica-exists "$db"
+  alembic upgrade head
+  python -c "import sqlite3, sys; sqlite3.connect(sys.argv[1]).execute('PRAGMA journal_mode=WAL')" "$db"
+  export _DOCUTASK_UNDER_LITESTREAM=1
+  exec litestream replicate -config "$config" -exec "/usr/local/bin/entrypoint.sh $role"
+fi
+
 # DEMO_MODE: run Celery beat inside the (single) worker so old demo uploads are purged hourly.
 beat_args=""
 case "$(printf '%s' "${DEMO_MODE:-false}" | tr '[:upper:]' '[:lower:]')" in
