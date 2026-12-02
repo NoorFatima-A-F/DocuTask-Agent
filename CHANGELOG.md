@@ -7,7 +7,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ---
 
-## [2.0.0] - 2026-11-08
+## [2.0.0] - Unreleased
 
 Remediation release: removes fabricated behaviour and simulated features, and makes every
 claim in the README measurable. Upgrade notes: run `alembic upgrade head` (migrations 007-009);
@@ -132,6 +132,35 @@ set `JWT_SECRET` outside development/test; set `REDIS_URL` and run a worker for 
 ### Removed
 - Fake OCR provider classes (Textract, Document AI, Azure, Paddle), the shadowed `app/ocr/providers.py`,
   `app/ai/registry.py`, `app/ai/factory.py`, and `app/validation/` (benchmarks built on fabricated output).
+
+### Release hardening
+
+Folded into 2.0.0 because 2.0.0 has not been released yet.
+
+- **Docker image defaults are production-safe** (breaking for images run without `ENVIRONMENT`).
+  `ENVIRONMENT=production`, so startup refuses the built-in JWT secret, and
+  `DATABASE_URL=sqlite+aiosqlite:////app/storage/docutask.db`, a path the non-root user can write.
+  To run the image in development mode, set `ENVIRONMENT=development` explicitly.
+  The entrypoint creates the SQLite directory and fails clearly if it is not writable. CI smoke
+  tests cover dev defaults, refusal without a secret, honest readiness in production, and the
+  unwritable-path error.
+- **Rate limiting behind platform proxies.** The `all-in-one` role now runs uvicorn with
+  `--proxy-headers --forwarded-allow-ips` like `web`. `LOG_CLIENT_ADDRESSES` (diagnostic, default
+  off) helps confirm a platform's proxy range. `docs/deployment.md` documents the settings for
+  Render and Hugging Face.
+- **Docker-only deployment** (breaking). `render.yaml` runs web and worker from the Docker image
+  (`runtime: docker`, `ROLE=web|worker`, Key Value as `type: keyvalue`). The Procfile is removed.
+- `POST /api/v1/ai/extract` says "Extraction needs human review before use." for `NEEDS_REVIEW`
+  results instead of "completed successfully".
+- Expected request errors (404, 401, `LLM_NOT_CONFIGURED` ...) are no longer logged a second time
+  as "Database session error". Database and unexpected errors are logged with a traceback.
+- Coverage gate raised from 80% to 85%.
+- Gemini model and prices re-verified against Google's published pages (2026-12-02), with sources.
+  New `tooling/check_gemini_model.py` lists the models available to a key, without any cost.
+- **Public-demo guardrails** (`DEMO_MODE`, default off): per-user and global daily extraction
+  caps (429 `DEMO_LIMIT_REACHED` with `Retry-After`), 5 MB uploads, 24 h data retention (hourly
+  Celery beat task), and a UI notice. New public `GET /api/v1/config` (UI settings, no secrets).
+- 429 and other domain error responses carry `Retry-After` when a retry time is known.
 
 ### Database
 - Alembic `007_extraction_failure_status`: `ai_extractions.status/error_code/error_message`;
