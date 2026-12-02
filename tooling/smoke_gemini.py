@@ -33,11 +33,12 @@ EXPECTED = {
 async def main(model: str | None) -> int:
     provider = GeminiProvider(default_model_name=model)
     print(f"model: {provider.default_model}")
+    boundary = PromptBuilder.new_boundary()  # same prompt shape as the extraction service
     try:
         result = await provider.generate_json(
-            PromptBuilder.build_prompt(CONTOSO_INVOICE_TEXT, "invoice"),
+            PromptBuilder.build_prompt(CONTOSO_INVOICE_TEXT, "invoice", boundary),
             PromptBuilder.get_json_schema("invoice"),
-            PromptBuilder.build_system_instruction("invoice"),
+            PromptBuilder.build_system_instruction("invoice", boundary),
         )
     except LLMError as exc:
         print(f"FAILED: {exc.error_code}: {exc.message}")
