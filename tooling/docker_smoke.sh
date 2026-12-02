@@ -60,7 +60,10 @@ echo "== B: production mode without JWT_SECRET must refuse to start"
 docker run -d --name smoke-b "$IMAGE" >/dev/null
 code="$(wait_exit smoke-b)" || fail "B: container kept running without a JWT secret"
 [ "$code" != "0" ] || fail "B: exited 0"
-docker logs smoke-b 2>&1 | grep -q "JWT_SECRET is the built-in default" || { docker logs smoke-b; fail "B: guard message missing"; }
+# Capture first: with pipefail, `docker logs | grep -q` fails when grep exits early and
+# docker logs gets SIGPIPE on a long traceback, even though the message is there.
+logs="$(docker logs smoke-b 2>&1)"
+grep -q "JWT_SECRET is the built-in default" <<<"$logs" || fail "B: guard message missing"
 echo "B: ok (exit code $code, JWT guard message present)"
 
 echo "== C: production all-in-one, no Gemini key"
@@ -84,7 +87,8 @@ echo "== D: unwritable SQLite directory fails clearly"
 docker run -d --name smoke-d -e ENVIRONMENT=development -e DATABASE_URL=sqlite+aiosqlite:////app/docutask.db "$IMAGE" >/dev/null
 code="$(wait_exit smoke-d)" || fail "D: container kept running"
 [ "$code" != "0" ] || fail "D: exited 0"
-docker logs smoke-d 2>&1 | grep -q "is not writable by uid" || { docker logs smoke-d; fail "D: message missing"; }
+logs="$(docker logs smoke-d 2>&1)"
+grep -q "is not writable by uid" <<<"$logs" || fail "D: message missing"
 echo "D: ok (exit code $code, clear message)"
 
 echo "All smoke checks passed."
