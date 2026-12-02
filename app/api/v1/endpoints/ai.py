@@ -17,7 +17,7 @@ from app.schemas.response import APIResponse
 from app.services.ai_extraction_service import AIExtractionService
 
 #: The message must never call a result final when it is not; ``result.status`` stays authoritative.
-EXTRACTION_MESSAGES = {
+EXTRACTION_MESSAGES: dict[str, str] = {
     ExtractionStatus.COMPLETED: "Extraction completed.",
     ExtractionStatus.NEEDS_REVIEW: "Extraction needs human review before use.",
     ExtractionStatus.FAILED: "Extraction failed.",
