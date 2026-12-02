@@ -15,7 +15,15 @@ COPY requirements.txt ./
 RUN pip install --no-cache-dir --upgrade pip \
  && pip wheel --no-cache-dir --wheel-dir /wheels -r requirements.txt
 
-# ---- 3. Runtime ----------------------------------------------------------------------
+# ---- 3. Litestream (optional SQLite replication; used only when LITESTREAM_REPLICA_URL is set) --
+FROM python:3.12-slim-bookworm AS litestream
+ARG LITESTREAM_VERSION=0.5.18
+ADD --checksum=sha256:d3687b9fd0f2e9426bbd3da828429ff3f1dfc5c9b74d54fdf028e4ee510e7dea \
+    https://github.com/benbjohnson/litestream/releases/download/v${LITESTREAM_VERSION}/litestream-${LITESTREAM_VERSION}-linux-x86_64.tar.gz \
+    /tmp/litestream.tar.gz
+RUN tar -xzf /tmp/litestream.tar.gz -C /usr/local/bin litestream && /usr/local/bin/litestream version
+
+# ---- 4. Runtime ----------------------------------------------------------------------
 FROM python:3.12-slim-bookworm AS runtime
 
 # Production-safe defaults: the JWT-secret guard is on unless ENVIRONMENT is overridden, and the
@@ -45,6 +53,7 @@ COPY migrations/ ./migrations/
 COPY app/ ./app/
 COPY --from=frontend /frontend/dist ./frontend/dist
 COPY entrypoint.sh /usr/local/bin/entrypoint.sh
+COPY --from=litestream /usr/local/bin/litestream /usr/local/bin/litestream
 
 RUN chmod 0755 /usr/local/bin/entrypoint.sh && mkdir -p /app/storage && chown -R app:app /app/storage
 
