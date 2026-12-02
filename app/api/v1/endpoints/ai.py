@@ -9,11 +9,24 @@ from uuid import UUID
 from fastapi import APIRouter, Depends, status
 
 from app.ai.schemas import ExtractionRequest, ExtractionResponse
+from app.core.errors.extraction import ExtractionStatus
 from app.dependencies.auth import get_current_active_user
 from app.dependencies.db import get_ai_extraction_service
 from app.models.user import User
 from app.schemas.response import APIResponse
 from app.services.ai_extraction_service import AIExtractionService
+
+#: The message must never call a result final when it is not; ``result.status`` stays authoritative.
+EXTRACTION_MESSAGES = {
+    ExtractionStatus.COMPLETED: "Extraction completed.",
+    ExtractionStatus.NEEDS_REVIEW: "Extraction needs human review before use.",
+    ExtractionStatus.FAILED: "Extraction failed.",
+}
+
+
+def extraction_message(status: str) -> str:
+    return EXTRACTION_MESSAGES.get(status, f"Extraction status: {status}.")
+
 
 # Every route requires an authenticated, active user (new endpoints are protected by default).
 router = APIRouter(prefix="/ai", tags=["AI Engine Extraction"], dependencies=[Depends(get_current_active_user)])
@@ -42,7 +55,7 @@ async def extract_structured_data(
     request = request or ExtractionRequest()
     result = await ai_service.extract_structured_data(document_id=document_id, owner=current_user, request=request)
 
-    return APIResponse.success_response(data=result, message="Structured AI extraction completed successfully")
+    return APIResponse.success_response(data=result, message=extraction_message(result.result.status))
 
 
 @router.get(

@@ -5,6 +5,7 @@ from __future__ import annotations
 import uuid
 from typing import Any
 
+import pytest
 from httpx import AsyncClient
 from sqlalchemy import select, update
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -171,3 +172,32 @@ async def test_unknown_extraction_is_404_for_reviewer(client: AsyncClient, db_se
     reviewer = await _user(client, db_session, "rev8", role="reviewer")
     res = await client.get("/api/v1/reviews/00000000-0000-0000-0000-000000000001", headers=reviewer)
     assert res.status_code == 404
+
+
+@pytest.mark.parametrize(
+    ("llm_output", "status", "message"),
+    [
+        (CONTOSO_INVOICE_JSON, "COMPLETED", "Extraction completed."),
+        (HALLUCINATED, "NEEDS_REVIEW", "Extraction needs human review before use."),
+    ],
+)
+async def test_extract_message_matches_status(
+    client: AsyncClient, db_session: AsyncSession, llm_output: dict[str, Any], status: str, message: str
+) -> None:
+    """A result waiting for review must never be announced as completed."""
+    owner = await _user(client, db_session, f"msg-{status.lower()}")
+    app.dependency_overrides[get_llm_provider] = lambda: FakeLLMProvider(llm_output)
+    app.dependency_overrides[get_ocr_pipeline] = lambda: OCRPipeline(
+        ocr_provider=FakeOCRProvider(text=CONTOSO_INVOICE_TEXT)
+    )
+    up = await client.post(
+        "/api/v1/documents/upload", files={"file": ("i.png", png_bytes(), "image/png")}, headers=owner
+    )
+    res = await client.post(
+        f"/api/v1/ai/extract/{up.json()['data']['document']['id']}", json={"document_type": "invoice"}, headers=owner
+    )
+    assert res.status_code == 200
+    body = res.json()
+    assert body["data"]["result"]["status"] == status
+    assert body["message"] == message
+    assert "success" not in body["message"].lower()
