@@ -72,24 +72,29 @@ Record what you observe in the table below.
 | Hugging Face Spaces | *not yet observed* | | |
 | Render | *not yet observed* | | |
 
-## Hugging Face Space (free, single container)
+## Free public demo (single container)
 
-The Space runs the image with `ROLE=all-in-one`: Redis, one Celery worker and the web server in
-one container on free `cpu-basic` hardware. Two free-tier limits shape the setup:
+The demo runs the image with `ROLE=all-in-one`: Redis, one Celery worker and the web server in
+one container. It costs nothing:
 
-- **The disk is wiped on every restart**, and persistent storage is a paid add-on.
-- **Outbound connections are allowed only on ports 80, 443 and 8080**, so a free hosted Postgres
-  (port 5432) is unreachable.
+- **Where:** a Render free web service, defined in `render.free.yaml`. Create a Blueprint with
+  "Blueprint Path" = `render.free.yaml`. It sleeps after 15 minutes idle and has 512 MB RAM.
+- **Not Hugging Face:** a free HF Space is not possible. As of 2026-12-03, creating a Docker Space
+  on `cpu-basic` returns 402 with "hosting Gradio and Docker Spaces on free cpu-basic requires a
+  PRO subscription". This app needs Docker (tesseract, Redis). The same setup works on a PRO Space,
+  and `tooling/deploy_hf.sh` handles HF's binary-file rule.
 
-Persistence therefore goes over HTTPS to a free S3-compatible bucket (Backblaze B2: 10 GB free,
-keys can be scoped to one bucket):
+Free hosts wipe the disk on every restart (and HF additionally allows outbound traffic only on
+ports 80/443/8080, ruling out a free hosted Postgres). Persistence therefore goes over HTTPS to a
+free S3-compatible bucket (Backblaze B2: 10 GB free, keys can be scoped to one bucket):
 
 - **Uploads:** `STORAGE_BACKEND=s3`, under `documents/` in the bucket.
 - **Database:** SQLite, continuously replicated by [Litestream](https://litestream.io) to
   `litestream/` in the same bucket (`LITESTREAM_REPLICA_URL`). On boot the entrypoint restores the
   latest replica before migrating. Smoke test E checks the restore.
 
-**Space settings** (Settings → Variables and secrets):
+**Settings** (`render.free.yaml` sets the fixed values; the rest are `sync: false` and entered in
+the Render dashboard; on HF they go under Settings → Variables and secrets):
 
 | Name | Kind | Value |
 |---|---|---|
@@ -107,7 +112,9 @@ keys can be scoped to one bucket):
 | `S3_REGION` | variable | `<region>`, e.g. `us-west-004` |
 | `LITESTREAM_REPLICA_URL` | variable | `s3://<bucket>/litestream/docutask.db` |
 
-**Deploying:** run `tooling/deploy_hf.sh [ref]` (default `main`). HF rejects binary files pushed
+**Deploying to Render:** Render builds from `main` on every push (auto-deploy).
+
+**Deploying to an HF Space (PRO):** run `tooling/deploy_hf.sh [ref]` (default `main`). HF rejects binary files pushed
 without LFS/Xet, so the script exports the ref with `git archive`, drops `evals/dataset/` and
 `docs/assets/` (not used at runtime), refuses to continue if any other binary remains, and pushes
 the result as one commit on top of the Space's history. That push is a fast-forward, never a force

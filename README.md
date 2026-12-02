@@ -134,9 +134,10 @@ There is no Procfile or buildpack path. Details, including proxy settings, are i
 - **Docker image** (`Dockerfile`): Python 3.12 + tesseract, non-root, port 7860, production-safe
   defaults (`ENVIRONMENT=production`, SQLite under `/app/storage`). Roles via the first argument
   or `ROLE`: `web` (default; migrates then serves), `worker`, `all-in-one`.
-- **Hugging Face Spaces** (free `cpu-basic`): `ROLE=all-in-one`, deployed with
-  `tooling/deploy_hf.sh`. The Space disk is wiped on restart, so uploads go to a free S3-compatible
-  bucket and the SQLite file is replicated there with Litestream (`LITESTREAM_REPLICA_URL`).
+- **Free single-container demo** (`render.free.yaml`, Render free web service): `ROLE=all-in-one`
+  with `DEMO_MODE=true`. The disk is wiped on restart, so uploads go to a free S3-compatible bucket
+  and the SQLite file is replicated there with Litestream (`LITESTREAM_REPLICA_URL`). The same
+  setup runs on a Hugging Face Space (Docker Spaces need HF PRO) via `tooling/deploy_hf.sh`.
 - **Render** (`render.yaml`): web + worker from the Docker image, Postgres and Key Value (Redis),
   with uploads in an S3-compatible bucket (`STORAGE_BACKEND=s3`) because the services do not share
   a disk.

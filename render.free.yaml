@@ -1,0 +1,52 @@
+# Render Blueprint for the free public demo: ONE free web service running the whole app.
+#
+# Use this file by creating a Blueprint with "Blueprint Path" = render.free.yaml. The paid,
+# horizontally split deployment (web + worker + Postgres + Key Value) is render.yaml.
+#
+# ROLE=all-in-one runs Redis, one Celery worker and the web server in the container. Free web
+# services have an ephemeral disk and sleep after 15 minutes without traffic, so everything that
+# must survive a restart goes to an S3-compatible bucket (free Backblaze B2 works):
+#   - uploads:  STORAGE_BACKEND=s3 (documents/ in the bucket)
+#   - database: SQLite replicated by Litestream (LITESTREAM_REPLICA_URL, litestream/ in the bucket)
+# DEMO_MODE=true turns on the daily caps, the 5 MB upload cap, 24 h retention and the UI banner.
+# See docs/deployment.md.
+
+services:
+  - type: web
+    name: docutask-demo
+    runtime: docker
+    plan: free
+    dockerfilePath: ./Dockerfile
+    dockerContext: .
+    healthCheckPath: /readyz
+    envVars:
+      - key: ROLE
+        value: all-in-one
+      - key: ENVIRONMENT
+        value: production
+      - key: DEMO_MODE
+        value: "true"
+      - key: WORKER_CONCURRENCY
+        value: "1"
+      - key: JWT_SECRET # paste the output of: openssl rand -hex 32
+        sync: false
+      - key: GEMINI_API_KEY
+        sync: false
+      - key: STORAGE_BACKEND
+        value: s3
+      - key: S3_BUCKET
+        sync: false
+      - key: S3_REGION # B2: the region in the endpoint, e.g. us-west-004
+        sync: false
+      - key: S3_ENDPOINT_URL # B2: https://s3.<region>.backblazeb2.com
+        sync: false
+      - key: AWS_ACCESS_KEY_ID # B2 keyID, scoped to the bucket
+        sync: false
+      - key: AWS_SECRET_ACCESS_KEY # B2 applicationKey
+        sync: false
+      - key: LITESTREAM_REPLICA_URL # s3://<bucket>/litestream/docutask.db
+        sync: false
+      - key: TRUSTED_PROXIES
+        value: 10.0.0.0/8,172.16.0.0/12
+      - key: FORWARDED_ALLOW_IPS
+        value: 10.0.0.0/8,172.16.0.0/12
