@@ -17,7 +17,7 @@ format:
 	ruff format app tests tooling migrations evals
 
 test:
-	ENVIRONMENT=test pytest --cov=app --cov-report=term-missing --cov-fail-under=80
+	ENVIRONMENT=test pytest --cov=app --cov-report=term-missing --cov-fail-under=85
 
 test-frontend:
 	cd frontend && npm run build && npm test && npm run test:e2e

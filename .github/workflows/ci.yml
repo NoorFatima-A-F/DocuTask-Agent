@@ -57,7 +57,7 @@ jobs:
       - name: Tests with coverage (Redis integration test enabled)
         env:
           REDIS_URL: redis://localhost:6379/0
-        run: pytest --cov=app --cov-report=term-missing --cov-report=xml --cov-fail-under=80
+        run: pytest --cov=app --cov-report=term-missing --cov-report=xml --cov-fail-under=85
       - name: Evaluation gate (routing false-accept rate on the synthetic dataset)
         run: python evals/run_eval.py --mode routing --gate --out routing-report.json
       - uses: actions/upload-artifact@v4
