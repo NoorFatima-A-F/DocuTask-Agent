@@ -16,6 +16,10 @@ updates:
           - "mypy*"
           - "types-*"
           - "respx*"
+      # Everything else (runtime and remaining tooling) in one PR; groups match in order.
+      python-dependencies:
+        patterns:
+          - "*"
 
   - package-ecosystem: "github-actions"
     directory: "/"
@@ -38,3 +42,8 @@ updates:
       time: "06:00"
       timezone: "UTC"
     open-pull-requests-limit: 3
+    groups:
+      npm-production:
+        dependency-type: "production"
+      npm-development:
+        dependency-type: "development"
