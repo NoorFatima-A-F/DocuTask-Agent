@@ -127,12 +127,18 @@ All routes except `/healthz`, `/readyz` and `auth/login|register|refresh` requir
 
 ## Deployment
 
-- **Docker image** (`Dockerfile`): Python 3.12 + tesseract, non-root, port 7860. Roles via the
-  first argument or `ROLE`: `web` (default; migrates then serves), `worker`, `all-in-one`.
+Docker is the only supported deployment: tesseract and the built UI exist only in the image.
+There is no Procfile or buildpack path. Details, including proxy settings, are in
+[docs/deployment.md](docs/deployment.md).
+
+- **Docker image** (`Dockerfile`): Python 3.12 + tesseract, non-root, port 7860, production-safe
+  defaults (`ENVIRONMENT=production`, SQLite under `/app/storage`). Roles via the first argument
+  or `ROLE`: `web` (default; migrates then serves), `worker`, `all-in-one`.
 - **Hugging Face Spaces**: set `ROLE=all-in-one` plus `JWT_SECRET`, `GEMINI_API_KEY` and
   `ENVIRONMENT=production` as Space secrets. Storage and the SQLite file are ephemeral there.
-- **Render** (`render.yaml`): web + worker + Postgres + Redis, with uploads in an S3-compatible
-  bucket (`STORAGE_BACKEND=s3`) because the services do not share a disk.
+- **Render** (`render.yaml`): web + worker from the Docker image, Postgres and Key Value (Redis),
+  with uploads in an S3-compatible bucket (`STORAGE_BACKEND=s3`) because the services do not share
+  a disk.
 
 ## Evaluation
 

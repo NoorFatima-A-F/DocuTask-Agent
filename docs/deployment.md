@@ -71,3 +71,20 @@ Record what you observe in the table below.
 |---|---|---|---|
 | Hugging Face Spaces | *not yet observed* | | |
 | Render | *not yet observed* | | |
+
+## Render (`render.yaml`)
+
+The Blueprint runs both services from the Docker image: `docutask-api` with `ROLE=web` and
+`docutask-worker` with `ROLE=worker`. Alongside them are Postgres, a Key Value instance
+(`type: keyvalue`; `redis` is a deprecated alias) and an S3-compatible bucket for uploads. The web
+role applies migrations on start, so there is no `preDeployCommand`. Render's `/readyz` health
+check passes only when tesseract, the Gemini key, Redis and the bucket are all reachable.
+
+The role is set through `ROLE` rather than `dockerCommand`. Render documents `dockerCommand` as
+"the command to run" without saying whether it replaces the image's `ENTRYPOINT`. If it does,
+`entrypoint.sh` (migrations and role dispatch) would not run.
+
+**Validation:** on 2026-12-02 the file validated against Render's JSON schema
+(`https://render.com/schema/render.yaml.json`, draft 2020-12) with 0 errors. As a check that the
+schema is strict, copies with `runtime: dockre` or an unknown service type each produced 2 errors.
+The Render CLI (`render blueprints validate render.yaml`) was not installed, so it was not run.
