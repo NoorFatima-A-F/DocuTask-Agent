@@ -172,11 +172,11 @@ class RateLimitMiddleware(BaseHTTPMiddleware):
         if not path.startswith("/api/"):
             return await call_next(request)
 
-        ip = client_ip(
-            request.client.host if request.client else None,
-            request.headers.get("x-forwarded-for"),
-            settings.TRUSTED_PROXIES,
-        )
+        peer = request.client.host if request.client else None
+        forwarded_for = request.headers.get("x-forwarded-for")
+        ip = client_ip(peer, forwarded_for, settings.TRUSTED_PROXIES)
+        if settings.LOG_CLIENT_ADDRESSES:
+            logger.info("Client address: peer=%r x_forwarded_for=%r resolved=%r", peer, forwarded_for, ip)
         checks: list[tuple[str, Limit]] = [(f"ip:{ip}", Limit(settings.RATE_LIMIT_PER_MINUTE, 60))]
         if request.method == "POST" and path in AUTH_IP_LIMITS:
             checks.append((f"ip:{ip}:{path}", AUTH_IP_LIMITS[path]))

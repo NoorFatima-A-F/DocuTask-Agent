@@ -98,3 +98,36 @@ async def test_health_probes_are_not_rate_limited(client: AsyncClient, monkeypat
 
 def test_limiter_singleton_uses_memory_in_tests() -> None:
     assert rate_limiter.redis is None
+
+
+async def test_clients_behind_a_trusted_proxy_get_independent_buckets(
+    client: AsyncClient, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Behind a platform proxy every request has the proxy as TCP peer; without trusting it,
+    all users would share one bucket (login limits included)."""
+    monkeypatch.setattr(settings, "TRUSTED_PROXIES", ["10.0.0.0/8"])
+    monkeypatch.setattr(settings, "RATE_LIMIT_PER_MINUTE", 3)
+    url = f"{settings.API_V1_STR}/documents"
+    async with await _client("10.1.2.3") as proxy:
+        # Client A exhausts its bucket; the left-most (spoofable) hop changes on every call.
+        a = [
+            (await proxy.get(url, headers={"X-Forwarded-For": f"6.6.6.{i}, 198.51.100.20"})).status_code
+            for i in range(4)
+        ]
+        b = (await proxy.get(url, headers={"X-Forwarded-For": "198.51.100.21"})).status_code
+    assert a == [401, 401, 401, 429]
+    assert b == 401  # a different right-most untrusted hop is a different client
+
+
+async def test_client_address_logging_is_opt_in(
+    client: AsyncClient, monkeypatch: pytest.MonkeyPatch, caplog: pytest.LogCaptureFixture
+) -> None:
+    url = f"{settings.API_V1_STR}/documents"
+    async with await _client("10.9.9.9") as c:
+        with caplog.at_level("INFO"):
+            await c.get(url, headers={"X-Forwarded-For": "198.51.100.30"})
+        assert "Client address:" not in caplog.text
+        monkeypatch.setattr(settings, "LOG_CLIENT_ADDRESSES", True)
+        with caplog.at_level("INFO"):
+            await c.get(url, headers={"X-Forwarded-For": "198.51.100.30"})
+    assert "peer='10.9.9.9'" in caplog.text and "x_forwarded_for='198.51.100.30'" in caplog.text

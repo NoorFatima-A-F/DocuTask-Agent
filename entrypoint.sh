@@ -51,7 +51,7 @@ case "$role" in
     export REDIS_URL="${REDIS_URL:-redis://127.0.0.1:6379/0}"
     migrate
     celery -A app.jobs.celery_app worker --loglevel=info --concurrency="${WORKER_CONCURRENCY:-1}" &
-    exec uvicorn app.main:app --host 0.0.0.0 --port "$PORT"
+    exec uvicorn app.main:app --host 0.0.0.0 --port "$PORT" --proxy-headers --forwarded-allow-ips "${FORWARDED_ALLOW_IPS:-127.0.0.1}"
     ;;
   *)
     exec "$@"

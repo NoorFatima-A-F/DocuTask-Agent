@@ -166,6 +166,11 @@ class Settings(BaseSettings):
         description="CIDRs of reverse proxies whose X-Forwarded-For is trusted (e.g. 10.0.0.0/8). "
         "Empty: use the TCP peer.",
     )
+    LOG_CLIENT_ADDRESSES: bool = Field(
+        default=False,
+        description="Diagnostics only: log the TCP peer, X-Forwarded-For and resolved client IP of each API "
+        "request, to find a platform's proxy range. Logs client IPs; turn off afterwards.",
+    )
     CONFIDENCE_THRESHOLD_HITL: float = 0.85
 
 

@@ -110,7 +110,7 @@ All settings are environment variables; `.env.example` documents each one. The i
 | `STORAGE_BACKEND` | `local` (disk shared by API and worker) or `s3` (any S3-compatible bucket: `S3_BUCKET`, `S3_REGION`, `S3_ENDPOINT_URL`, standard `AWS_*` credentials). |
 | `REDIS_URL` | Celery broker and shared rate-limit counters. Without it, job submission returns 503 `QUEUE_UNAVAILABLE`. |
 | `CONFIDENCE_THRESHOLD_HITL` | Scores below this (default 0.85) go to review. |
-| `TRUSTED_PROXIES` | CIDRs of your reverse proxies; only then is `X-Forwarded-For` used for rate limiting. |
+| `TRUSTED_PROXIES`, `FORWARDED_ALLOW_IPS` | CIDRs of your reverse proxies; only then is `X-Forwarded-For` used for rate limiting. Required behind Render or Hugging Face, see [docs/deployment.md](docs/deployment.md). |
 
 ## API in brief
 

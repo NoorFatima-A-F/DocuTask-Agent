@@ -1,0 +1,73 @@
+# Deployment
+
+Docker is the only supported way to run DocuTask Agent in production. The image
+(`Dockerfile`) has three roles, chosen by the first argument or `ROLE`:
+
+| Role | Runs | Use |
+|---|---|---|
+| `web` (default) | `alembic upgrade head`, then uvicorn on `$PORT` (7860) | API + UI |
+| `worker` | Celery extraction worker | background jobs |
+| `all-in-one` | Redis, worker and web in one container | single-container hosts (Hugging Face Spaces) |
+
+Image defaults are production-safe: `ENVIRONMENT=production` (so startup fails unless
+`JWT_SECRET` is a real secret of at least 32 bytes) and
+`DATABASE_URL=sqlite+aiosqlite:////app/storage/docutask.db` (a directory the non-root app user
+owns). The entrypoint creates the SQLite directory and stops with a clear message if it is not
+writable. `tooling/docker_smoke.sh` checks all of this in CI.
+
+## Client IPs behind a platform proxy
+
+Rate limits are per client IP. Behind a platform's reverse proxy, every request reaches the
+container from the proxy's address. Unless that address is trusted, all users share one rate-limit
+bucket, login limits included.
+
+Two settings control this. Set both to the same ranges:
+
+| Variable | Read by | Effect |
+|---|---|---|
+| `FORWARDED_ALLOW_IPS` | uvicorn (`--proxy-headers`, web and all-in-one roles) | which peers may set the client address via `X-Forwarded-For` |
+| `TRUSTED_PROXIES` | the app's rate limiter | which peers' `X-Forwarded-For` is used; the right-most hop that is *not* a trusted proxy becomes the client IP |
+
+The left-most `X-Forwarded-For` values are written by the client and are never used.
+
+### Platform findings
+
+Neither platform publishes the address its proxy connects from, or how it sets `X-Forwarded-For`.
+Checked 2026-12-02:
+
+- **Render** ([web services](https://render.com/docs/web-services), [inbound IP rules](https://render.com/docs/inbound-ip-rules)):
+  says its load balancer terminates TLS and forwards to the service port, and documents no
+  proxy range or forwarded headers.
+- **Hugging Face Spaces** ([Docker Spaces](https://huggingface.co/docs/hub/spaces-sdks-docker),
+  [config reference](https://huggingface.co/docs/hub/spaces-config-reference)): documents no proxy
+  range or forwarded headers.
+
+So use the private ranges this traffic normally arrives from:
+
+```
+TRUSTED_PROXIES=10.0.0.0/8,172.16.0.0/12
+FORWARDED_ALLOW_IPS=10.0.0.0/8,172.16.0.0/12
+```
+
+**Trade-off:** any peer inside those ranges is trusted to set `X-Forwarded-For`. From the public
+internet a client cannot connect from a private address, so it cannot forge its rate-limit
+identity. Something running inside the platform's private network could. On a single-service
+deployment that is only the platform itself. Do not widen the ranges to `*`.
+
+### Confirming the range on a live deployment
+
+1. Set `LOG_CLIENT_ADDRESSES=true` and redeploy.
+2. Make a few API requests from two different networks (for example, a laptop and a phone on
+   mobile data).
+3. In the platform logs, find lines like
+   `Client address: peer='10.x.y.z' x_forwarded_for='203.0.113.5' resolved='203.0.113.5'`.
+   - `peer` must fall inside `TRUSTED_PROXIES`.
+   - `resolved` must differ between the two networks.
+4. Set `LOG_CLIENT_ADDRESSES=false` again: the log contains client IPs.
+
+Record what you observe in the table below.
+
+| Platform | Observed peer range | Date | Verified by |
+|---|---|---|---|
+| Hugging Face Spaces | *not yet observed* | | |
+| Render | *not yet observed* | | |
