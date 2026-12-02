@@ -18,9 +18,13 @@ RUN pip install --no-cache-dir --upgrade pip \
 # ---- 3. Runtime ----------------------------------------------------------------------
 FROM python:3.12-slim-bookworm AS runtime
 
+# Production-safe defaults: the JWT-secret guard is on unless ENVIRONMENT is overridden, and the
+# SQLite file lives in the app-owned storage directory (/app itself is not writable by uid 10001).
 ENV PYTHONDONTWRITEBYTECODE=1 \
     PYTHONUNBUFFERED=1 \
     PORT=7860 \
+    ENVIRONMENT=production \
+    DATABASE_URL=sqlite+aiosqlite:////app/storage/docutask.db \
     STORAGE_LOCAL_DIR=/app/storage \
     STORAGE_LOCAL_PATH=/app/storage
 
