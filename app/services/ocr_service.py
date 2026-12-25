@@ -11,7 +11,7 @@ from app.core.logging import logger
 from app.core.security import sanitize_log_input
 from app.models.user import User
 from app.ocr.pipeline import OCRPipeline, average_confidence, merge_page_text
-from app.ocr.schemas import DocumentContent, PageContent
+from app.ocr.schemas import DocumentContent, PageContent, decode_words, encode_words
 from app.repositories.document_repository import DocumentRepository
 from app.repositories.extracted_text_repository import ExtractedTextRepository
 from app.storage.base import StorageProvider
@@ -57,15 +57,7 @@ class OCRService:
             existing_pages = await self.text_repo.get_document_text(document_id)
             if existing_pages:
                 logger.info("Returning cached extracted text for document '%s'", sanitize_log_input(document_id))
-                page_contents = [
-                    PageContent(
-                        page_number=p.page_number,
-                        text=p.text,
-                        confidence=p.confidence,
-                        processing_method=p.processing_method,
-                    )
-                    for p in existing_pages
-                ]
+                page_contents = [self._to_page(p) for p in existing_pages]
                 return self._to_content(document_id, page_contents)
 
         # Update status to OCR_RUNNING
@@ -97,6 +89,7 @@ class OCRService:
                     "text": page.text,
                     "confidence": page.confidence,
                     "processing_method": page.processing_method,
+                    "words": encode_words(page.words),
                 }
                 for page in doc_content.pages
             ]
@@ -138,13 +131,18 @@ class OCRService:
                 "No extracted text found for this document. Please trigger extraction first."
             )
 
-        page_contents = [
-            PageContent(
-                page_number=p.page_number, text=p.text, confidence=p.confidence, processing_method=p.processing_method
-            )
-            for p in extracted_pages
-        ]
+        page_contents = [self._to_page(p) for p in extracted_pages]
         return self._to_content(document_id, page_contents)
+
+    @staticmethod
+    def _to_page(record: Any) -> PageContent:
+        return PageContent(
+            page_number=record.page_number,
+            text=record.text,
+            confidence=record.confidence,
+            processing_method=record.processing_method,
+            words=decode_words(getattr(record, "words", None)),
+        )
 
     @staticmethod
     def _to_content(document_id: UUID, pages: list[PageContent]) -> DocumentContent:
