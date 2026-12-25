@@ -6,6 +6,7 @@ import copy
 from typing import Any
 
 import pytest
+from tests.fakes.data import CONTOSO_INVOICE_JSON, CONTOSO_INVOICE_TEXT, FABRICATED_FALLBACK_JSON
 
 from app.ai.confidence import (
     REQUIRED_FIELDS,
@@ -19,7 +20,6 @@ from app.ai.confidence import (
 from app.ai.prompt_builder import PromptBuilder
 from app.ai.validator import AIValidator
 from app.core.errors.extraction import ExtractionStatus
-from tests.fakes.data import CONTOSO_INVOICE_JSON, CONTOSO_INVOICE_TEXT, FABRICATED_FALLBACK_JSON
 
 THRESHOLD = 0.85
 
@@ -170,3 +170,92 @@ def test_identifier_with_one_wrong_digit_is_not_grounded() -> None:
     assert ground_value("invoice_number", "INV-20260001", text, norm) is True
     assert ground_value("invoice_number", "INV-20260002", text, norm) is False
     assert ground_value("vendor_name", "Contoso Ltd.", "Contoso Ltd invoice", normalise_text("Contoso Ltd invoice"))
+
+
+# --------------------------------------------------------------------------- read confidence & plausibility
+
+from app.ocr.schemas import OCRWord  # noqa: E402 - grouped with the tests that use it
+
+BANK_TEXT = "First Bank\nAccount Number 78H439336112\nClosing Balance 1,250.00"
+
+
+def _bank(account: str = "78H439336112", text: str = BANK_TEXT, words: list[OCRWord] | None = None, **kw: Any):
+    data = {"bank_name": "First Bank", "account_number": account, "closing_balance": 1250.0}
+    validated = AIValidator.validate(data, "bank_statement")
+    report = assess("bank_statement", validated, text, 0.9, THRESHOLD, ocr_words=words, **kw)
+    return report, routing_status(report, THRESHOLD)
+
+
+def _words(text: str, conf: float = 0.95, low: dict[str, float] | None = None) -> list[OCRWord]:
+    low = low or {}
+    return [OCRWord(text=w, conf=low.get(w, conf)) for w in text.split()]
+
+
+def test_grounded_ocr_misread_identifier_is_held_by_plausibility() -> None:
+    report, status = _bank()
+    assert report.required_ungrounded == []  # grounding alone would accept the copied misread
+    assert report.required_suspect == ["account_number"]
+    assert any(i.rule == "id_confusable_char" for i in report.field_issues)
+    assert status == ExtractionStatus.NEEDS_REVIEW
+    assert report.score < THRESHOLD
+
+
+def test_clean_values_with_confident_words_are_accepted() -> None:
+    text = BANK_TEXT.replace("78H439336112", "78439336112")
+    report, status = _bank("78439336112", text, _words(text))
+    assert report.fields["account_number"].span_confidence == pytest.approx(0.95)
+    assert not report.blocked
+    assert status == ExtractionStatus.COMPLETED
+
+
+def test_low_word_confidence_on_required_value_blocks() -> None:
+    text = BANK_TEXT.replace("78H439336112", "78439336112")
+    report, status = _bank("78439336112", text, _words(text, low={"78439336112": 0.41}))
+    assert report.required_low_confidence == ["account_number"]
+    assert status == ExtractionStatus.NEEDS_REVIEW
+
+
+def test_span_threshold_is_configurable() -> None:
+    text = BANK_TEXT.replace("78H439336112", "78439336112")
+    words = _words(text, low={"78439336112": 0.41})
+    report, status = _bank("78439336112", text, words, span_threshold=0.30)
+    assert report.required_low_confidence == []
+    assert status == ExtractionStatus.COMPLETED
+
+
+def test_identifier_missing_from_independent_word_read_is_unverified() -> None:
+    # Embedded PDF text says 2088539749, the independent OCR read of the page image does not.
+    text = "First Bank\nAccount Number 2088539749\nClosing Balance 1,250.00"
+    words = _words(text.replace("2088539749", "2068539749"))
+    report, status = _bank("2088539749", text, words)
+    assert report.required_unverified == ["account_number"]
+    assert status == ExtractionStatus.NEEDS_REVIEW
+
+
+def test_no_words_means_no_read_confidence_gate() -> None:
+    text = BANK_TEXT.replace("78H439336112", "78439336112")
+    report, status = _bank("78439336112", text, words=[])
+    assert report.fields["account_number"].span_confidence is None
+    assert status == ExtractionStatus.COMPLETED
+
+
+def test_unread_scanned_pages_hold_the_result() -> None:
+    text = BANK_TEXT.replace("78H439336112", "78439336112")
+    report, status = _bank("78439336112", text, words=[], unread_scanned_pages=1)
+    assert [c.name for c in report.failed_checks] == ["scanned_pages_verified"]
+    assert status == ExtractionStatus.NEEDS_REVIEW
+
+
+def test_mrz_check_digit_alone_is_advisory() -> None:
+    report = assess("generic", {}, "", None, THRESHOLD)
+    from app.ai.confidence import ADVISORY_RULES
+
+    assert "mrz_check_digit" in ADVISORY_RULES
+    assert not report.required_suspect
+
+
+def test_report_serialises_new_evidence() -> None:
+    report, _ = _bank()
+    data = report.to_dict()
+    assert data["required_suspect"] == ["account_number"]
+    assert data["field_issues"][0]["field"] == "account_number"
