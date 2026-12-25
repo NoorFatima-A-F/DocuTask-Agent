@@ -172,6 +172,13 @@ class Settings(BaseSettings):
         "request, to find a platform's proxy range. Logs client IPs; turn off afterwards.",
     )
     CONFIDENCE_THRESHOLD_HITL: float = 0.85
+    OCR_SPAN_CONFIDENCE_MIN: float = Field(
+        default=0.80,
+        ge=0.0,
+        le=1.0,
+        description="Minimum OCR word confidence over a required value before it can be auto-accepted. "
+        "Calibrated for Tesseract 5 at 200 dpi; recalibrate when the OCR engine or preprocessing changes.",
+    )
 
     # Public demo guardrails (off by default; turn on for a public deployment with your own key).
     DEMO_MODE: bool = Field(default=False, description="Enable daily extraction caps, small uploads and retention")

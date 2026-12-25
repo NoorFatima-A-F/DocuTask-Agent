@@ -241,7 +241,18 @@ class AIExtractionService:
         if validated is None:  # unreachable: the loop either breaks with a value or raises
             raise LLMError(ErrorCode.LLM_INVALID_OUTPUT)
         threshold = settings.CONFIDENCE_THRESHOLD_HITL
-        report = assess(doc_type, validated, doc_content.text, doc_content.average_confidence, threshold)
+        report = assess(
+            doc_type,
+            validated,
+            doc_content.text,
+            doc_content.average_confidence,
+            threshold,
+            ocr_words=doc_content.words,
+            span_threshold=settings.OCR_SPAN_CONFIDENCE_MIN,
+            unread_scanned_pages=sum(
+                1 for p in doc_content.pages if p.processing_method == "native_pdf_scanned" and not p.words
+            ),
+        )
         status = routing_status(report, threshold)
 
         processing_time_ms = int((time.perf_counter() - start_time) * 1000)

@@ -7,7 +7,34 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ---
 
-## [2.0.0] - 2026-12-02
+## [Unreleased]
+
+Confidence gate v2: catches OCR misreads that the model copies faithfully. Upgrade notes: run
+`alembic upgrade head` (migration 010 adds `extracted_texts.words`). Results extracted before the
+upgrade have no word confidences, so only the new plausibility checks apply to them.
+
+### Added
+- Field plausibility checks (`app/ai/field_validators.py`): dates must be one real, plausible date;
+  identifiers reject junk characters, lowercase/digit mixes and digit-lookalike letters inside digit
+  runs; person and organisation names reject OCR junk; passports and national IDs are cross-checked
+  against the ICAO 9303 MRZ. A failing MRZ check digit alone is recorded but does not block.
+- Word-level OCR confidence: tesseract words are stored per page (internal, never returned by the
+  API), and each required value is scored by its weakest word (`app/ai/span_confidence.py`). Values
+  below `OCR_SPAN_CONFIDENCE_MIN` (default 0.80) go to review.
+- Scanned PDF pages with an embedded text layer (`native_pdf_scanned`) keep that text for the model
+  but are re-read by tesseract at 200 dpi; their page confidence is tesseract's instead of 1.0, and
+  required identifiers or amounts missing from the second read go to review.
+- `confidence_details` now include `field_issues`, `required_suspect`, `required_low_confidence`,
+  `required_unverified` and a per-field `span_confidence`.
+- Real-world evaluation harness (`evals/realworld/`) with `gate-compare` (old vs current gate,
+  dev/holdout split) and `ocr --words`.
+
+### Changed
+- Fewer documents are auto-accepted. On 330 real documents: 71 instead of 111, with wrong required
+  values in 4 (5.6%) instead of 29 (26.1%). Most extra reviews are archive scans whose embedded text
+  disagrees with an independent OCR read.
+- Scanned PDFs cost one extra tesseract pass per image-backed page (about 1.7 s per page per core).
+
 
 Remediation release: removes fabricated behaviour and simulated features, and makes every
 claim in the README measurable. Upgrade notes: run `alembic upgrade head` (migrations 007-009);

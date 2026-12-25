@@ -1,13 +1,13 @@
 """
 ExtractedText SQLAlchemy ORM Model.
-Stores page-level extracted text, confidence metrics, and extraction methodology.
+Stores page-level extracted text, confidence metrics, OCR word confidences and extraction methodology.
 """
 
 import uuid
 from datetime import UTC, datetime
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, Any
 
-from sqlalchemy import DateTime, Float, ForeignKey, Integer, String, Text, Uuid
+from sqlalchemy import JSON, DateTime, Float, ForeignKey, Integer, String, Text, Uuid
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
 from app.database.base import Base, UUIDMixin
@@ -28,6 +28,8 @@ class ExtractedText(Base, UUIDMixin):
     text: Mapped[str] = mapped_column(Text, nullable=False)
     confidence: Mapped[float | None] = mapped_column(Float, nullable=True)
     processing_method: Mapped[str] = mapped_column(String(50), nullable=False)
+    # OCR words with confidences, compact form [[text, conf 0..100 | null], ...]; null for native text.
+    words: Mapped[list[list[Any]] | None] = mapped_column(JSON, nullable=True)
     created_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), default=lambda: datetime.now(UTC), nullable=False
     )
