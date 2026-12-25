@@ -47,3 +47,10 @@ evals/.cache/
 .vscode/
 .DS_Store
 Thumbs.db
+
+# Real-world eval set: third-party documents and recordings are rebuilt, never committed
+evals/realworld/data/
+evals/realworld/runs/
+evals/realworld/.cache/
+evals/realworld/manifest/
+evals/realworld/chunks/
