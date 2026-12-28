@@ -3,7 +3,9 @@
 Failures are typed: a missing ``tesseract`` binary raises ``OCR_ENGINE_UNAVAILABLE``,
 any other engine failure raises ``OCR_FAILED``, and undecodable input raises
 ``CorruptedDocumentException``. Confidence is the mean of Tesseract's word-level
-confidences from ``image_to_data``; when no word confidences exist it is ``None``.
+confidences from ``image_to_data``; when no word confidences exist it is ``None``. The
+individual words and their confidences are kept on ``PageContent.words`` so the
+confidence gate can check how well the characters behind each extracted value were read.
 """
 
 from __future__ import annotations
@@ -19,7 +21,7 @@ from app.core.logging import logger
 from app.ocr.base import OCRProvider
 from app.ocr.exceptions import CorruptedDocumentException
 from app.ocr.preprocessor import ImagePreprocessor
-from app.ocr.schemas import PageContent
+from app.ocr.schemas import OCRWord, PageContent
 
 
 class TesseractOCRProvider(OCRProvider):
@@ -68,7 +70,25 @@ class TesseractOCRProvider(OCRProvider):
             text=text,
             confidence=word_confidence(data),
             processing_method="ocr",
+            words=ocr_words(data),
         )
+
+
+def ocr_words(data: dict) -> list[OCRWord]:  # type: ignore[type-arg]
+    """Recognised words with confidences (0..1) from ``image_to_data``; empty tokens and conf < 0 skipped."""
+    words: list[OCRWord] = []
+    for raw_conf, word in zip(data.get("conf", []), data.get("text", []), strict=False):
+        token = str(word).strip()
+        if not token:
+            continue
+        try:
+            conf = float(raw_conf)
+        except (TypeError, ValueError):
+            continue
+        if conf < 0:
+            continue
+        words.append(OCRWord(text=token, conf=round(min(conf, 100.0) / 100.0, 4)))
+    return words
 
 
 def word_confidence(data: dict) -> float | None:  # type: ignore[type-arg]

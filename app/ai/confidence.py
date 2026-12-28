@@ -10,9 +10,16 @@ model filled in:
 * **Consistency** - arithmetic and date checks (line items vs subtotal, subtotal + tax vs
   total, due date vs issue date, quantity x unit price vs line total).
 * **OCR quality** - mean word confidence of the source pages.
+* **Plausibility** - deterministic format checks per field kind (dates, identifiers, names,
+  organisation names) and ICAO 9303 MRZ cross-checks (``app.ai.field_validators``).
+* **Read confidence** - grounding cannot see OCR misreads (the model copies them faithfully),
+  so each required value is also located in the OCR word stream and scored by its weakest
+  word (``app.ai.span_confidence``). A value read below ``SPAN_CONFIDENCE_MIN``, or an
+  identifier/amount the independent word read does not contain at all, is not trusted.
 
 The document score is a weighted mean, capped by the weakest required field, and capped
-below the review threshold when any consistency check fails. ``routing_status`` turns the
+below the review threshold when any consistency check, blocking plausibility issue or
+read-confidence check fails. ``routing_status`` turns the
 result into ``COMPLETED`` or ``NEEDS_REVIEW``.
 """
 
@@ -20,14 +27,20 @@ from __future__ import annotations
 
 import re
 import unicodedata
+from collections.abc import Sequence
 from dataclasses import asdict, dataclass, field
 from datetime import date, datetime
-from typing import Any
+from typing import TYPE_CHECKING, Any
 
 from dateutil import parser as date_parser
 from rapidfuzz import fuzz
 
+from app.ai.field_validators import FieldIssue, validate_fields
+from app.ai.span_confidence import span_confidences
 from app.core.errors.extraction import ExtractionStatus
+
+if TYPE_CHECKING:
+    from app.ocr.schemas import OCRWord
 
 #: Required fields per document type (single source of truth).
 REQUIRED_FIELDS: dict[str, tuple[str, ...]] = {
@@ -58,6 +71,16 @@ WEIGHT_OCR = 0.2
 FUZZY_THRESHOLD = 90
 AMOUNT_TOLERANCE = 0.01
 
+#: Minimum OCR word confidence (0..1) over a required value's span. Calibrated on the day-1
+#: real-world eval (Tesseract 5, 200 dpi): every value from 0.50 to 0.80 caught the same misreads
+#: and flagged the same single correct value; 0.85 starts sending correct documents to review.
+#: Recalibrate when the OCR engine, its version or the preprocessing changes.
+SPAN_CONFIDENCE_MIN = 0.80
+
+#: Plausibility rules that are recorded but never block on their own. A failing MRZ check digit
+#: means OCR misread the MRZ, not that the extracted field is wrong (``mrz_mismatch`` blocks).
+ADVISORY_RULES = frozenset({"mrz_check_digit"})
+
 
 @dataclass
 class FieldEvidence:
@@ -65,6 +88,7 @@ class FieldEvidence:
     grounded: bool | None  # None when the value is null or not groundable
     score: float | None
     required: bool = False
+    span_confidence: float | None = None  # weakest OCR word of the value's best occurrence
 
 
 @dataclass
@@ -82,10 +106,29 @@ class ConfidenceReport:
     required_ungrounded: list[str] = field(default_factory=list)
     checks: list[CheckResult] = field(default_factory=list)
     ocr_confidence: float | None = None
+    field_issues: list[FieldIssue] = field(default_factory=list)
+    #: Required fields with a blocking plausibility issue (``field_issues`` has the rule).
+    required_suspect: list[str] = field(default_factory=list)
+    #: Required fields whose OCR words were read below ``SPAN_CONFIDENCE_MIN``.
+    required_low_confidence: list[str] = field(default_factory=list)
+    #: Required identifiers/amounts the independent OCR word read does not contain.
+    required_unverified: list[str] = field(default_factory=list)
 
     @property
     def failed_checks(self) -> list[CheckResult]:
         return [c for c in self.checks if not c.passed]
+
+    @property
+    def blocked(self) -> bool:
+        """True when any evidence gate forbids auto-acceptance, whatever the score."""
+        return bool(
+            self.required_missing
+            or self.required_ungrounded
+            or self.failed_checks
+            or self.required_suspect
+            or self.required_low_confidence
+            or self.required_unverified
+        )
 
     def to_dict(self) -> dict[str, Any]:
         data = asdict(self)
@@ -281,8 +324,18 @@ def assess(
     ocr_text: str,
     ocr_confidence: float | None,
     threshold: float,
+    *,
+    ocr_words: Sequence[OCRWord] | None = None,
+    span_threshold: float = SPAN_CONFIDENCE_MIN,
+    unread_scanned_pages: int = 0,
+    today: date | None = None,
 ) -> ConfidenceReport:
-    """Score a validated extraction against its source text."""
+    """Score a validated extraction against its source text.
+
+    ``ocr_words`` are the OCR words with confidences (empty for born-digital text, where there is
+    no recognition uncertainty). ``unread_scanned_pages`` counts image-backed PDF pages whose
+    independent OCR read failed: their embedded text cannot be verified, so the result is held.
+    """
     required = REQUIRED_FIELDS.get(document_type, ())
     norm_text = normalise_text(ocr_text)
 
@@ -319,7 +372,42 @@ def assess(
         score = 0.0  # nothing verifiable was extracted
 
     checks = consistency_checks(document_type, data)
-    if any(not c.passed for c in checks):
+    if unread_scanned_pages:
+        checks.append(
+            CheckResult(
+                "scanned_pages_verified",
+                False,
+                f"{unread_scanned_pages} scanned page(s) could not be re-read to verify their embedded text",
+            )
+        )
+
+    # Plausibility: deterministic per-field format checks and MRZ cross-checks.
+    issues = validate_fields(document_type, data, ocr_text, today=today)
+    suspect = sorted(
+        {i.field for i in issues if i.rule not in ADVISORY_RULES and (i.field in required or i.rule == "mrz_mismatch")}
+    )
+
+    # Read confidence: the weakest OCR word behind each grounded required value.
+    low_conf: list[str] = []
+    unverified: list[str] = []
+    if ocr_words:
+        candidates = {
+            f: fields[f].value
+            for f in required
+            if f not in missing and f not in ungrounded and fields[f].grounded and f != "currency"
+        }
+        for name, conf in span_confidences(candidates, ocr_words).items():
+            fields[name].span_confidence = conf
+            if conf is not None and conf < span_threshold:
+                low_conf.append(name)
+            elif (
+                conf is None and not _looks_like_date_field(name) and any(ch.isdigit() for ch in str(candidates[name]))
+            ):
+                # Identifiers and amounts must be found verbatim by the word-level read; dates and
+                # free text may legitimately be grounded through normalisation or fuzzy matching.
+                unverified.append(name)
+
+    if any(not c.passed for c in checks) or suspect or low_conf or unverified:
         score = min(score, max(0.0, threshold - 0.01))
 
     return ConfidenceReport(
@@ -329,11 +417,15 @@ def assess(
         required_ungrounded=ungrounded,
         checks=checks,
         ocr_confidence=ocr_confidence,
+        field_issues=issues,
+        required_suspect=suspect,
+        required_low_confidence=low_conf,
+        required_unverified=unverified,
     )
 
 
 def routing_status(report: ConfidenceReport, threshold: float) -> ExtractionStatus:
     """COMPLETED only when every gate passes; otherwise a human must review it."""
-    if report.score < threshold or report.required_missing or report.required_ungrounded or report.failed_checks:
+    if report.score < threshold or report.blocked:
         return ExtractionStatus.NEEDS_REVIEW
     return ExtractionStatus.COMPLETED

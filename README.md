@@ -22,6 +22,11 @@ cannot verify.
 4. **Confidence from evidence**, not from the model: each value is checked against the OCR text
    ("grounding"), required fields must be present, and arithmetic/date checks must pass
    (line items sum to subtotal, subtotal + tax = total, due date after issue date).
+   Because the model copies OCR misreads faithfully, grounding is not enough on its own: required
+   values must also be plausible for their kind (real dates, clean identifiers and names, passport
+   fields matching the MRZ) and be read by OCR with enough word-level confidence. Scanned PDFs that
+   carry an embedded text layer are re-read by tesseract, and identifiers or amounts the second read
+   does not contain are not trusted.
 5. **Routing**: fully verified results are `COMPLETED`; everything else is `NEEDS_REVIEW` and goes
    to a reviewer queue, where a person approves (optionally correcting fields) or rejects.
    Only `final_json` is final; it stays null until a result is auto-accepted or approved.
@@ -110,6 +115,7 @@ All settings are environment variables; `.env.example` documents each one. The i
 | `STORAGE_BACKEND` | `local` (disk shared by API and worker) or `s3` (any S3-compatible bucket: `S3_BUCKET`, `S3_REGION`, `S3_ENDPOINT_URL`, standard `AWS_*` credentials). |
 | `REDIS_URL` | Celery broker and shared rate-limit counters. Without it, job submission returns 503 `QUEUE_UNAVAILABLE`. |
 | `CONFIDENCE_THRESHOLD_HITL` | Scores below this (default 0.85) go to review. |
+| `OCR_SPAN_CONFIDENCE_MIN` | Minimum tesseract word confidence (0-1, default 0.80) over each required value before it can be auto-accepted. Calibrated for tesseract 5 at 200 dpi; recalibrate if you change the OCR engine or preprocessing. |
 | `TRUSTED_PROXIES`, `FORWARDED_ALLOW_IPS` | CIDRs of your reverse proxies; only then is `X-Forwarded-For` used for rate limiting. Required behind Render or Hugging Face, see [docs/deployment.md](docs/deployment.md). |
 
 ## API in brief
@@ -151,7 +157,7 @@ There is no Procfile or buildpack path. Details, including proxy settings, are i
 (hallucinated name, wrong amount, wrong date, missing amount, off-by-one invoice number) against
 the document text:
 
-| Metric | Result (2026-11-08) |
+| Metric | Result (2026-12-25) |
 |---|---|
 | False-accept rate (corrupted extraction auto-accepted) | **0 / 156** |
 | Correct extractions auto-accepted | **36 / 36** |
@@ -161,6 +167,13 @@ This run found a real bug: invoice numbers differing by one digit were fuzzy-mat
 
 This measures the confidence gate on clean text. It says nothing about OCR quality or Gemini's
 accuracy.
+
+**Real-world documents (partial, 2026-12-25).** `evals/realworld/` measures OCR, Gemini 3.5
+Flash-Lite and the gate on 979 public documents across all 14 types (rebuilt by `build.py`, never
+committed). On the first 330, the original gate auto-accepted 111 documents, 29 of them (26%) with a
+wrong required value copied from an OCR misread. The current gate auto-accepts 71, with 4 wrong (5.6%).
+These rules were tuned on those 330 documents; the remaining 649 are the holdout. Details:
+[evals/realworld/RESULTS.md](evals/realworld/RESULTS.md).
 
 **Live extraction (not yet measured).** `python evals/run_eval.py --mode live --record DIR` runs
 tesseract + Gemini on the images and reports field accuracy, document-level accuracy,

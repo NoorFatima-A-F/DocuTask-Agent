@@ -1,0 +1,235 @@
+[
+ {
+  "name": "liberty-mo",
+  "publisher": "Liberty Utilities",
+  "url": "https://missouri.libertyutilities.com/uploads/Sample%20Bill%20MO.pdf",
+  "licence": "published by the utility for customers; not redistributed",
+  "provenance": "specimen",
+  "truth": {
+   "utility_company": "Liberty Utilities",
+   "account_number": "000123456789",
+   "service_address": "123 ANYSTREET",
+   "bill_date": "2023-10-05",
+   "due_date": "2023-10-26",
+   "amount_due": 93.65,
+   "consumption": "54 CCF"
+  }
+ },
+ {
+  "name": "south-bend",
+  "publisher": "City of South Bend",
+  "url": "https://southbendin.gov/wp-content/uploads/2018/05/SBWW_Bill_explanation_0813-2.pdf",
+  "licence": "published by the utility for customers; not redistributed",
+  "provenance": "specimen",
+  "truth": {
+   "account_number": "123456-1234",
+   "service_address": "125 W. COLFAX AVE",
+   "bill_date": "2013-08-14",
+   "due_date": "2013-09-05",
+   "amount_due": 71.72
+  }
+ },
+ {
+  "name": "wps",
+  "publisher": "Wisconsin Public Service",
+  "url": "https://www.wisconsinpublicservice.com/payment-bill/pdf/wps-sample-bill.pdf",
+  "licence": "published by the utility for customers; not redistributed",
+  "provenance": "specimen",
+  "truth": {
+   "utility_company": "Wisconsin Public Service",
+   "account_number": "0123456789-00003",
+   "service_address": "123 MAIN ST",
+   "bill_date": "2026-02-03",
+   "due_date": "2026-02-25",
+   "amount_due": 243.68
+  }
+ },
+ {
+  "name": "midamerican",
+  "publisher": "MidAmerican Energy",
+  "url": "https://www.midamericanenergy.com/media/pdf/samplebill.pdf",
+  "licence": "published by the utility for customers; not redistributed",
+  "provenance": "specimen",
+  "truth": {
+   "utility_company": "MidAmerican Energy Company",
+   "account_number": "11111-11111",
+   "service_address": "111 MAIN ST",
+   "bill_date": "2025-04-04",
+   "due_date": "2025-04-28",
+   "amount_due": 106.82
+  }
+ },
+ {
+  "name": "concord",
+  "publisher": "City of Concord NH",
+  "url": "https://concordnh.gov/DocumentCenter/View/4339/Water-Bill-Sample?bidId=",
+  "licence": "published by the utility for customers; not redistributed",
+  "provenance": "specimen",
+  "truth": {
+   "utility_company": "City of Concord",
+   "account_number": "XXXXXX-XXX",
+   "bill_date": "2021-07-15",
+   "due_date": "2021-08-15",
+   "amount_due": 86.58,
+   "consumption": "10 CCF"
+  }
+ },
+ {
+  "name": "cps-energy",
+  "publisher": "CPS Energy (via DocuBench)",
+  "url": "https://huggingface.co/datasets/DocuPipe/DocuBench/resolve/main/documents/PSU5pciM.pdf",
+  "licence": "utility-published redacted bill",
+  "provenance": "real",
+  "truth": {
+   "utility_company": "CPS Energy",
+   "account_number": null,
+   "bill_date": "2021-10-20",
+   "due_date": "2021-11-05",
+   "amount_due": 58.35,
+   "consumption": "463 kWh"
+  }
+ },
+ {
+  "name": "ppl",
+  "publisher": "PPL Electric Utilities (via DocuBench)",
+  "url": "https://huggingface.co/datasets/DocuPipe/DocuBench/resolve/main/documents/NlWTPen5.pdf",
+  "licence": "utility reference sample",
+  "provenance": "specimen",
+  "truth": {
+   "utility_company": "PPL Electric Utilities",
+   "account_number": "00001-00001",
+   "service_address": "123 SERVICE RD",
+   "due_date": "2024-06-19",
+   "amount_due": 3133.19
+  }
+ },
+ {
+  "name": "pge-nem",
+  "publisher": "PG&E (via DocuBench)",
+  "url": "https://huggingface.co/datasets/DocuPipe/DocuBench/resolve/main/documents/WnxX1Buq.pdf",
+  "licence": "utility published sample",
+  "provenance": "specimen",
+  "truth": {
+   "utility_company": "PG&E",
+   "account_number": "1023456789-0",
+   "service_address": "1234 MAIN STREET",
+   "bill_date": "2026-03-15",
+   "due_date": "2026-04-06",
+   "amount_due": 31.1
+  }
+ },
+ {
+  "name": "iberdrola",
+  "publisher": "Iberdrola (via DocuBench)",
+  "url": "https://huggingface.co/datasets/DocuPipe/DocuBench/resolve/main/documents/DtfW60lS.pdf",
+  "licence": "bill posted publicly",
+  "provenance": "real",
+  "truth": {
+   "utility_company": "Iberdrola Clientes",
+   "service_address": "Trav SAN MATEO, 8",
+   "bill_date": "2018-06-13",
+   "due_date": "2018-06-21",
+   "amount_due": 80.95
+  }
+ },
+ {
+  "name": "idl-pepco",
+  "publisher": "UCSF IDL",
+  "url": "https://ucsf-idl-dataset.s3.amazonaws.com/h/g/l/j/hglj0042/hglj0042.pdf",
+  "licence": "UCSF IDL public archive",
+  "provenance": "real",
+  "truth": {
+   "utility_company": "Potomac Electric Power Company",
+   "account_number": "2008659712",
+   "service_address": "2 TAFT CT",
+   "due_date": "1992-02-12",
+   "amount_due": 1453.59,
+   "consumption": "28200 kWh"
+  }
+ },
+ {
+  "name": "idl-bostongas",
+  "publisher": "UCSF IDL",
+  "url": "https://ucsf-idl-dataset.s3.amazonaws.com/j/t/k/v/jtkv0027/jtkv0027.pdf",
+  "licence": "UCSF IDL public archive",
+  "provenance": "real",
+  "truth": {
+   "utility_company": "Boston Gas",
+   "account_number": "20811 84695 010",
+   "service_address": "81 HALE ST",
+   "due_date": null,
+   "amount_due": 257.33,
+   "consumption": "247 therms"
+  }
+ },
+ {
+  "name": "idl-greenmountain",
+  "publisher": "UCSF IDL",
+  "url": "https://ucsf-idl-dataset.s3.amazonaws.com/q/j/w/l/qjwl0367/qjwl0367.pdf",
+  "licence": "UCSF IDL public archive",
+  "provenance": "real",
+  "truth": {
+   "utility_company": "Green Mountain Energy",
+   "account_number": "13 720 346 - 9",
+   "bill_date": "2019-07-05",
+   "due_date": "2019-07-22",
+   "amount_due": 117.24,
+   "consumption": "80 kWh"
+  }
+ },
+ {
+  "name": "east-central",
+  "publisher": "East Central Energy",
+  "url": "https://www.eastcentralenergy.com/sites/default/files/images/PCA%20Sample.pdf",
+  "licence": "published by the utility for customers; not redistributed",
+  "provenance": "specimen",
+  "truth": {
+   "account_number": "123456700",
+   "service_address": "0000 ANY STEET, GRASSTON",
+   "due_date": null,
+   "amount_due": 175.11,
+   "consumption": "900 kWh"
+  }
+ },
+ {
+  "name": "florida-city-gas",
+  "publisher": "Florida City Gas",
+  "url": "https://www.floridacitygas.com/wp-content/uploads/FCG-Understanding-Your-Bill-Commercial.pdf",
+  "licence": "published by the utility for customers; not redistributed",
+  "provenance": "specimen",
+  "truth": {
+   "utility_company": "Florida City Gas",
+   "account_number": "1234567",
+   "due_date": "2020-06-17",
+   "amount_due": 138.68
+  }
+ },
+ {
+  "name": "eversource",
+  "publisher": "Eversource (via Cape Light Compact)",
+  "url": "https://www.capelightcompact.org/wp-content/uploads/2025/02/CLC-OneSheet-ElectricBillSummary-FEB25.pdf",
+  "licence": "published by the utility for customers; not redistributed",
+  "provenance": "specimen",
+  "truth": {
+   "utility_company": "Eversource",
+   "bill_date": "2025-02-21",
+   "due_date": "2025-03-18",
+   "amount_due": 91.0
+  }
+ },
+ {
+  "name": "clark-regional",
+  "publisher": "Clark Regional Wastewater District",
+  "url": "https://www.crwwd.com/wp-content/uploads/bsk-pdf-manager/2019/09/Sample_Utility_Bill.pdf",
+  "licence": "published by the utility for customers; not redistributed",
+  "provenance": "specimen",
+  "truth": {
+   "utility_company": "Clark Regional Wastewater District",
+   "account_number": "000000-000",
+   "service_address": "123 MAIN STREET",
+   "bill_date": "2017-12-29",
+   "due_date": "2018-01-31",
+   "amount_due": 76.0
+  }
+ }
+]
