@@ -55,8 +55,10 @@ from typing import Any
 HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE.parent.parent))
 os.environ.setdefault("ENVIRONMENT", "test")
+os.environ.setdefault("GEMINI_CONNECT_TIMEOUT_SECONDS", "20")  # slow home connections
 os.environ.setdefault("OMP_THREAD_LIMIT", "1")  # one tesseract thread per worker process
 
+import httpx
 from dateutil import parser as date_parser
 from rapidfuzz import fuzz
 
@@ -515,6 +517,8 @@ STOP = {
     "LLM_MODEL_NOT_FOUND": "this model does not exist (any more)",
 }
 MAX_ATTEMPTS = 4
+#: Seconds to wait between tries while the internet is down (about 30 minutes in all, then the run stops).
+OFFLINE_WAITS = (10, 20, 30, *[60] * 29)
 
 
 def chunk_file(plan: str) -> Path:
@@ -571,6 +575,11 @@ def todays_ids(plan: str, chunk: int | None) -> list[str]:
     return [i for _, i in waiting[: PLANS[plan].chunk]]
 
 
+def never_sent(exc: BaseException) -> bool:
+    """The connection to the model's server failed, so the request used no quota and says nothing about it."""
+    return isinstance(exc.__cause__, (httpx.ConnectError, httpx.ConnectTimeout))
+
+
 async def run_live(
     docs: list[Rec], plan: str, chunk: int | None = None, provider: Any = None, wait: bool = True
 ) -> int:
@@ -587,7 +596,7 @@ async def run_live(
     out.mkdir(parents=True, exist_ok=True)
     by_id = {d["id"]: d for d in docs}
     queue = deque(i for i in todays_ids(plan, chunk) if i in by_id)
-    total, sent, answered = len(queue), 0, 0
+    total, sent, answered, offline_tries = len(queue), 0, 0, 0
     recent: deque[tuple[float, int]] = deque()  # (time, input tokens) of the last minute
     print(f"{total} documents for {limits.model}", flush=True)
     while queue and sent < limits.per_day:
@@ -626,8 +635,21 @@ async def run_live(
                 "cost_usd": provider.calculate_cost(r.input_tokens, r.output_tokens, limits.model),
             }
         except ExtractionError as exc:
+            if never_sent(exc) and not plan.startswith("ollama-"):
+                sent -= 1
+                recent.pop()
+                queue.appendleft(doc_id)
+                if offline_tries == len(OFFLINE_WAITS):
+                    print("stopped: no internet for 30 minutes; run this again when it is back", flush=True)
+                    break
+                if offline_tries == 0:
+                    print("no connection to Google; waiting for the internet to come back ...", flush=True)
+                await asyncio.sleep(OFFLINE_WAITS[offline_tries] if wait else 0)
+                offline_tries += 1
+                continue
             rec["error_code"] = str(exc.error_code)
             rec["error_message"] = exc.message
+        offline_tries = 0
         rec["seconds"] = round(time.perf_counter() - t0, 2)
         if rec.get("error_code") in STOP:  # nothing was learned about this document
             local = plan.startswith("ollama-")

@@ -7,12 +7,13 @@ import json
 from pathlib import Path
 from typing import Any
 
+import httpx
 import pytest
-from tests.fakes.llm import FakeLLMProvider
 
 from app.ai.confidence import normalise_text
 from app.core.errors.extraction import ErrorCode, LLMError
 from evals.realworld import run
+from tests.fakes.llm import FakeLLMProvider
 
 
 @pytest.mark.parametrize(
@@ -110,6 +111,25 @@ def test_quota_error_stops_the_day_and_loses_nothing(small_plan: list[dict[str, 
 def test_requests_never_exceed_the_daily_limit(small_plan: list[dict[str, Any]]) -> None:
     down = [LLMError(ErrorCode.LLM_UNAVAILABLE) for _ in range(6)]
     assert _day(small_plan, *down) == 3
+
+
+def _offline() -> LLMError:
+    error = LLMError(ErrorCode.LLM_TIMEOUT)
+    error.__cause__ = httpx.ConnectTimeout("no internet")
+    return error
+
+
+def test_internet_outage_costs_no_requests_and_no_attempts(small_plan: list[dict[str, Any]]) -> None:
+    ids = [d["id"] for d in small_plan]
+    # More failures than the daily limit and than MAX_ATTEMPTS, then the connection returns.
+    assert _day(small_plan, *[_offline() for _ in range(10)], {}, {}) == 2
+    assert run.todays_ids("t", None) == ids[2:4]
+    assert (run.recording("t", ids[0]) or {})["attempts"] == 1
+
+
+def test_long_outage_stops_the_run_and_loses_nothing(small_plan: list[dict[str, Any]]) -> None:
+    assert _day(small_plan, *[_offline() for _ in range(len(run.OFFLINE_WAITS) + 1)]) == 0
+    assert run.todays_ids("t", None) == [d["id"] for d in small_plan[:2]]
 
 
 def test_one_chunk_can_be_run_by_number(small_plan: list[dict[str, Any]]) -> None:
