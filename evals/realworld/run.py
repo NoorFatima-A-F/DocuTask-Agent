@@ -281,10 +281,27 @@ def ocr_one(doc: Rec, rendered: bool, words: bool = False) -> Rec:
     return {"id": doc["id"], "seconds": round(time.perf_counter() - t0, 2), **res}
 
 
-def needs_ocr_pages(doc_id: str) -> bool:
-    """Only documents with Tesseract pages have word confidences; text layers would just be copied."""
-    r = read_ocr("ocr", doc_id)
-    return r is None or bool((r.get("methods") or {}).get("ocr"))
+def has_scanned_text_layer(path: Path) -> bool:
+    """A PDF page that is a scan with an embedded text layer: the application reads those with Tesseract too."""
+    import pdfplumber
+
+    from app.ocr.providers.pdf import IMAGE_BACKED_COVERAGE, image_coverage
+
+    with pdfplumber.open(path) as pdf:
+        return any(image_coverage(page) >= IMAGE_BACKED_COVERAGE for page in pdf.pages)
+
+
+def needs_ocr_pages(doc: Rec) -> bool:
+    """Only pages Tesseract reads have word confidences; born-digital text layers would just be copied.
+
+    The plain cache may predate the second read of scanned pages and call them ``native_pdf``, so PDFs
+    without a Tesseract page are checked themselves (or kept when the file still has to be downloaded).
+    """
+    r = read_ocr("ocr", doc["id"])
+    if r is None or {"ocr", "native_pdf_scanned"} & set(r.get("methods") or {}):
+        return True
+    path = DATA / doc["file"]
+    return path.suffix == ".pdf" and (not path.exists() or has_scanned_text_layer(path))
 
 
 def run_ocr(docs: list[Rec], rendered: bool, workers: int, budget: float | None, words: bool = False) -> None:
@@ -294,7 +311,8 @@ def run_ocr(docs: list[Rec], rendered: bool, workers: int, budget: float | None,
     if rendered:  # only scans whose embedded text layer the application trusted
         todo = [d for d in todo if d["source"] == "UCSF IDL" or d["id"].startswith("idl-")]
     if words:
-        todo = [d for d in todo if needs_ocr_pages(d["id"])]
+        print("looking for scanned pages (takes several minutes: long PDFs are parsed page by page)", flush=True)
+        todo = [d for d in todo if needs_ocr_pages(d)]
     missing = [d["id"] for d in todo if not (DATA / d["file"]).exists()]
     if missing:
         absent = set(missing)

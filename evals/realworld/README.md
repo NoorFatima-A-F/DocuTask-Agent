@@ -68,7 +68,8 @@ at least one wrong required field), the false-accept rate among auto-accepted, a
 though every labelled required field was right). Chunk 1 was used to design gate changes (`dev`); later chunks are
 the `holdout` and are the numbers to trust.
 
-Word confidences: `run.py ocr --words` OCRs again the 434 documents that have Tesseract pages and writes
+Word confidences: `run.py ocr --words` OCRs again the 697 documents with pages that Tesseract reads (images, scans, and
+scans with an embedded text layer) and writes
 `runs/ocr-words/` with per-page `[[word, confidence], ...]`; `report` and `gate-compare` prefer those records, and
 pass the words to a gate whose `assess()` accepts `ocr_words`. It needs the documents in `data/` (not kept with the
 recordings; `build.py --only <types>` downloads them). Run `build.py` only when no live run is in progress, or back

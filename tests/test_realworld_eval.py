@@ -231,3 +231,26 @@ def test_page_words_prefers_the_application_words() -> None:
     assert run.page_words(native, captured) == []
     own = SimpleNamespace(page_number=1, processing_method="ocr", words=[SimpleNamespace(text="A", conf=0.5)])
     assert run.page_words(own, captured) == [["A", 0.5]]
+
+
+def test_word_ocr_includes_scans_whose_text_layer_the_old_cache_trusted(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr(run, "RUNS", tmp_path)
+    monkeypatch.setattr(run, "DATA", tmp_path)
+    monkeypatch.setattr(run, "has_scanned_text_layer", lambda path: path.name == "scan.pdf")
+    (tmp_path / "ocr").mkdir()
+    expected = {
+        "scan.pdf": ("native_pdf", True),
+        "digital.pdf": ("native_pdf", False),
+        "photo.jpg": ("ocr", True),
+        "reread.pdf": ("native_pdf_scanned", True),
+    }
+    for name, (method, _) in expected.items():
+        (tmp_path / name).write_bytes(b"")
+        (tmp_path / "ocr" / f"{name}.json").write_text(json.dumps({"text": "x", "methods": {method: 1}}))
+    got = {name: run.needs_ocr_pages({"id": name, "file": name}) for name in expected}
+    assert got == {name: wanted for name, (_, wanted) in expected.items()}
+    # Not downloaded yet: it cannot be ruled out, so the user is told to download it.
+    (tmp_path / "digital.pdf").unlink()
+    assert run.needs_ocr_pages({"id": "digital.pdf", "file": "digital.pdf"})
