@@ -6,7 +6,6 @@ import copy
 from typing import Any
 
 import pytest
-from tests.fakes.data import CONTOSO_INVOICE_JSON, CONTOSO_INVOICE_TEXT, FABRICATED_FALLBACK_JSON
 
 from app.ai.confidence import (
     REQUIRED_FIELDS,
@@ -20,6 +19,7 @@ from app.ai.confidence import (
 from app.ai.prompt_builder import PromptBuilder
 from app.ai.validator import AIValidator
 from app.core.errors.extraction import ExtractionStatus
+from tests.fakes.data import CONTOSO_INVOICE_JSON, CONTOSO_INVOICE_TEXT, FABRICATED_FALLBACK_JSON
 
 THRESHOLD = 0.85
 

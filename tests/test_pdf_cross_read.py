@@ -83,7 +83,7 @@ def full_page_image(width: float = 600, height: float = 800) -> dict[str, Any]:
 @pytest.fixture
 def pdf_pages(monkeypatch: pytest.MonkeyPatch) -> Any:
     def install(*pages: FakePage) -> None:
-        monkeypatch.setattr(pdf_module.pdfplumber, "open", lambda _stream: FakePDF(list(pages)))
+        monkeypatch.setattr("app.ocr.providers.pdf.pdfplumber.open", lambda _stream: FakePDF(list(pages)))
 
     return install
 

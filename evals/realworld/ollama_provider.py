@@ -55,7 +55,8 @@ def inline_refs(schema: dict[str, Any]) -> dict[str, Any]:
             return [walk(v) for v in node]
         return node
 
-    return walk(schema)
+    inlined: dict[str, Any] = walk(schema)
+    return inlined
 
 
 def _strip_code_fence(text: str) -> str:
@@ -143,7 +144,9 @@ class OllamaProvider(LLMProvider):
             except ValueError:
                 detail = ""
             if response.status_code == 404 or "not found" in detail.lower():
-                raise LLMError(ErrorCode.LLM_MODEL_NOT_FOUND, f"Model '{target}' is not pulled. Run: ollama pull {target}")
+                raise LLMError(
+                    ErrorCode.LLM_MODEL_NOT_FOUND, f"Model '{target}' is not pulled. Run: ollama pull {target}"
+                )
             if "memory" in detail.lower():  # retrying cannot help; tell the user instead
                 raise LLMError(
                     ErrorCode.LLM_NOT_CONFIGURED,

@@ -213,7 +213,7 @@ def words_provider(base: type) -> tuple[Any, dict[int, list[list[Any]]]]:
     has no ``words`` yet. The extra ``image_to_data`` call runs on the same preprocessed image."""
     captured: dict[int, list[list[Any]]] = {}
 
-    class Capturing(base):  # type: ignore[misc, valid-type]
+    class Capturing(base):  # type: ignore[misc]
         async def extract_page(self, image_bytes: bytes, page_number: int = 1, language: str = "eng") -> Any:
             page = await super().extract_page(image_bytes, page_number, language)
             if not getattr(page, "words", None):
@@ -709,7 +709,7 @@ def ocr_words_arg(gate: Any, ocr: Rec) -> dict[str, Any]:
     if not ocr.get("words") or "ocr_words" not in inspect.signature(gate.assess).parameters:
         return {}
     try:
-        from app.ocr.schemas import OCRWord  # type: ignore[attr-defined]
+        from app.ocr.schemas import OCRWord
     except ImportError:
         return {}
     return {"ocr_words": [OCRWord(text=t, conf=c) for page in ocr["words"] for t, c in page]}
